@@ -1,0 +1,2 @@
+# Windows のバッチファイルは、どの環境で取り出しても CRLF にする（サーバーから配る bat も CRLF になるように）
+*.bat text eol=crlf
