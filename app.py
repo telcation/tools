@@ -14,7 +14,8 @@ tools（授業用ツール集）
   ・日別計画表PDFはブラウザの中（pdf.js）で読み取り、講師名を除いた「日付・訓練内容・時間」と
     時間割表だけを登録します。PDF そのものは送信しません。
   ・訓練日誌の氏名・感想、名前ピッカーの名簿はブラウザの中だけで扱い、サーバーに送信・保存しません。
-    （受講者用・チャイム表示・名前ピッカーの画面は Content-Security-Policy で通信を禁止しています）
+    （受講者用・名前ピッカーの画面は Content-Security-Policy で通信を禁止しています。
+      チャイム表示画面は個人情報を扱わないため、同じサーバーへの通信（休憩中のニュースの更新など）だけ許可しています）
 """
 import json
 import mimetypes
@@ -46,14 +47,14 @@ app.register_blueprint(chime_bp, url_prefix="/chime")
 app.register_blueprint(namepicker_bp, url_prefix="/namepicker")
 
 
-def csp(form_action):
+def csp(form_action, connect="'none'"):
     return "; ".join([
         "default-src 'self'",
         "script-src 'self'",
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
         "img-src 'self' data:",
-        "connect-src 'none'",          # fetch / XHR などの通信を一切禁止
+        f"connect-src {connect}",      # fetch / XHR などの通信（チャイム表示画面以外は一切禁止）
         f"form-action {form_action}",  # 受講者用・チャイム表示は 'none'、講師用は登録ボタンのみ 'self'
         "frame-ancestors 'none'",
         "base-uri 'none'",
@@ -63,7 +64,9 @@ def csp(form_action):
 @app.after_request
 def add_security_headers(response):
     is_admin = core.is_admin_path(request.path)
-    response.headers["Content-Security-Policy"] = csp("'self'" if is_admin else "'none'")
+    # チャイム表示画面（個人情報なし）だけは、休憩中のニュースの更新などのため同じサーバーへの通信を許可する
+    connect = "'self'" if request.path == "/chime/" else "'none'"
+    response.headers["Content-Security-Policy"] = csp("'self'" if is_admin else "'none'", connect)
     response.headers["X-Content-Type-Options"] = "nosniff"
     # 講師用は送信元チェック（Origin）のため same-origin にする
     response.headers["Referrer-Policy"] = "same-origin" if is_admin else "no-referrer"

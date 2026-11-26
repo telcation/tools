@@ -3,7 +3,8 @@ Java・Python 関連のニュース（休憩中の画面に表示）
 ------------------------------------------------
 ・設定した RSS / Atom フィードをサーバーが取得し、タイトルに Java・Python 関連の語句を含む記事だけを選びます
 ・DATA_DIR/news.json に保存し、3時間たったら取り直します。取得に失敗したときは前回の内容を使います
-・チャイム表示画面は通信を禁止しているため、ページに埋め込んで配ります（日付が変わると読み込み直す）
+・チャイム表示画面には、開いたときの内容をページに埋め込んで配ります。そのうえで、休憩の時刻になるたびに
+  表示画面が /tools/chime/news.json を取りに来ます（このときは10分より古ければ取り直す）
 """
 import hashlib
 import json
@@ -156,13 +157,14 @@ class News:
             tmp.replace(self.file)
             return data
 
-    def get(self, feeds, words, exclude=()):
-        """表示用：保存済みが新しければそれを使い、古いか設定が変わっていれば取り直す"""
+    def get(self, feeds, words, exclude=(), max_age=None):
+        """表示用：保存済みが新しければそれを使い、古いか設定が変わっていれば取り直す（max_age：古いとみなす時間）"""
+        max_age = max_age or timedelta(hours=REFRESH_HOURS)
         data = self.cached()
         stale = True
         if data and data.get("fetched") and data.get("key") == self._key(feeds, words, list(exclude)):
             try:
-                stale = datetime.now() - datetime.strptime(data["fetched"], "%Y-%m-%d %H:%M") > timedelta(hours=REFRESH_HOURS)
+                stale = datetime.now() - datetime.strptime(data["fetched"], "%Y-%m-%d %H:%M") > max_age
             except ValueError:
                 stale = True
         recently_failed = self._failed_at and datetime.now() - self._failed_at < timedelta(hours=1)

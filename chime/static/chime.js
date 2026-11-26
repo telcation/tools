@@ -4,7 +4,10 @@
  *  ・最初の時刻より前は「準備中画面」：準備中の画像＋その日の「テキスト」「ツール」＋準備中BGM
  *  ・時刻になったらチャイム音 → 表示文字・画像に切り替え → BGM（次の時刻の2秒前からフェードアウト）
  *  ・手動切替（次のチャイムまで表示）
- * データはページに埋め込まれているので通信はしない。日付が変わったらページを読み込み直して最新の設定にする。
+ *  ・「チャイム音は常駐プログラムで鳴らす」設定のときは、チャイム音は教室PCの chime_agent.py に任せ、
+ *    この画面では表示の切り替えとBGMだけを行う（ブラウザの省電力機能や自動再生の制限で鳴らないことを防ぐ）
+ *  ・休憩中のニュースは、休憩の時刻になるたびにサーバーから新しい内容を取り直す
+ * 日程・設定はページに埋め込まれている。日付が変わったら、サーバーにつながることを確かめてから読み込み直す。
  */
 import { isTrainingDay, defaultSchedule, infoFor, todayIso, mediaUrl, readJson,
   applyStage, showPicture as drawPicture, showCenter as drawCenter, showSlots as drawSlots, showToday as drawToday,
@@ -24,6 +27,7 @@ const planRegistered = (plan.days || []).length > 0;
 // チャイムを鳴らす日か（日程未登録のときは毎日鳴らす）
 const active = !planRegistered || cfg.training_days_only === false || isTrainingDay(today);
 const info = infoFor(cfg, today);
+const agentSound = cfg.agent_sound === true;  // チャイム音は常駐プログラムが鳴らす
 
 let audioReady = false;
 let audioCtx = null;
@@ -39,9 +43,22 @@ applyStage({ stage: $("stage"), clock: $("clock"), next: $("next"), status: $("s
 const showPicture = (name) => drawPicture($("picture"), name, style);
 const showCenter = (text, color, size) => drawCenter($("center"), text, color, size);
 const todayInfo = readJson("todayData", null);
-const newsInfo = readJson("newsData", null);
+let newsInfo = readJson("newsData", null);
 // 「休憩」など、設定の語を含む表示のときだけニュースを出す（それ以外の画面では消す）
 const showNewsFor = (text) => drawNews($("news"), newsInfo, cfg.news, isNewsTime(text, cfg.news));
+let shownText = null;  // 今表示している時刻の表示文字（ニュースが届いたときに、まだ同じ画面か確かめる）
+// 休憩の画面になったら、サーバーから新しいニュースを取り直す（届くまでは前の内容を表示。失敗したら前の内容のまま）
+function refreshNews(text) {
+  if (!isNewsTime(text, cfg.news)) return;
+  fetch(new URL("news.json", location.href), { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((d) => {
+      if (!d || !Array.isArray(d.items) || !d.items.length) return;
+      newsInfo = d;
+      if (shownText === text) showNewsFor(text);
+    })
+    .catch(() => {});
+}
 const showSlots = (on) => {
   drawSlots($("slotTop"), $("slotBtm"), info, style, on);
   drawToday($("today"), todayInfo, style, on);  // 「今日は何の日？」も準備中画面だけに出す
@@ -91,14 +108,26 @@ function synthChime() {
     setTimeout(resolve, (notes.length * step + 1.2) * 1000);
   });
 }
-function playChime() {
-  if (!audioReady) return Promise.resolve();
-  if (!cfg.chime_sound) return synthChime();
-  return new Promise((resolve) => {
-    chimeAudio = new Audio(mediaUrl(cfg.chime_sound));
-    chimeAudio.onended = resolve; chimeAudio.onerror = resolve;
-    chimeAudio.play().catch(resolve);
+const SYNTH_SECONDS = 8 * 0.62 + 1.2;  // 標準の電子音の長さ
+// チャイム音は開いたときに読み込んでおく（鳴らす瞬間にサーバーから取りに行くと、通信の具合で鳴らないことがあるため）
+if (cfg.chime_sound) { chimeAudio = new Audio(mediaUrl(cfg.chime_sound)); chimeAudio.preload = "auto"; }
+const wait = (sec) => new Promise((r) => setTimeout(r, sec * 1000));
+async function playChime() {
+  // 常駐プログラムが鳴らす設定：音は出さず、チャイムが鳴り終わるまで待ってからBGMへ
+  if (agentSound) {
+    const d = chimeAudio && Number.isFinite(chimeAudio.duration) ? chimeAudio.duration : SYNTH_SECONDS;
+    return wait(Math.min(d, 30));
+  }
+  if (!audioReady) return;
+  if (audioCtx && audioCtx.state !== "running") { try { await audioCtx.resume(); } catch (_) { /* 次へ */ } }
+  if (!chimeAudio) return synthChime();
+  const ok = await new Promise((resolve) => {
+    chimeAudio.onended = () => resolve(true);
+    chimeAudio.onerror = () => resolve(false);
+    try { chimeAudio.currentTime = 0; } catch (_) { /* 読み込み前 */ }
+    chimeAudio.play().catch(() => resolve(false));
   });
+  if (!ok) return synthChime();  // 素材を鳴らせなかったときは標準の電子音で鳴らす
 }
 
 // ---------------- 表示の切り替え ----------------
@@ -108,6 +137,7 @@ function currentEntry(hhmm) {
   return cur;
 }
 function showStandby(withSound) {
+  shownText = null;
   showNewsFor("");
   showPicture(cfg.standby_image);
   showCenter("");
@@ -116,6 +146,7 @@ function showStandby(withSound) {
   if (withSound && active) playBgm(cfg.standby_bgm, "00:00"); else stopBgm();
 }
 function showEntry(e) {
+  shownText = e.text;
   showSlots(false);
   showNewsFor(e.text);
   showPicture(e.image);
@@ -132,6 +163,7 @@ async function fire(e) {
   mode = "schedule";
   stopBgm();
   showEntry(e);
+  refreshNews(e.text);
   if (e.chime !== false) await playChime();
   if (mode === "schedule") playBgm(e.bgm, e.time);
 }
@@ -140,7 +172,9 @@ async function fire(e) {
 function hhmmNow() { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }
 function tick() {
   const d = new Date();
-  if (todayIso(d) !== loadedIso) { location.reload(); return; } // 日付が変わったら最新の設定で読み込み直す
+  // 日付が変わったら最新の設定で読み込み直す（読み込み直せるまでは、時計だけ動かして前日の日程では切り替えない）
+  const stale = todayIso(d) !== loadedIso;
+  if (stale) reloadWhenReachable();
   const reiwa = d.getFullYear() - 2018;
   $("date").textContent = `${d.getFullYear()}（令和${reiwa}）年${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
   $("time").textContent = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
@@ -150,8 +184,19 @@ function tick() {
   if (hhmm !== lastMinute) {
     lastMinute = hhmm;
     const e = active && schedule.find((x) => x.time === hhmm);
-    if (e && !played.has(hhmm) && d.getSeconds() < 50) { played.add(hhmm); fire(e); }
+    if (e && !stale && !played.has(hhmm) && d.getSeconds() < 50) { played.add(hhmm); fire(e); }
   }
+}
+
+// サーバーにつながるときだけ読み込み直す（つながらないまま読み込み直すとエラー画面のまま止まるため）。
+// つながらないときは今の画面のまま、1分ごとに確かめ直す
+let reloading = false;
+function reloadWhenReachable() {
+  if (reloading) return;
+  reloading = true;
+  fetch(location.href, { cache: "no-store" })
+    .then((r) => { if (r.ok) location.reload(); else throw new Error(r.status); })
+    .catch(() => setTimeout(() => { reloading = false; }, 60000));
 }
 
 function statusText() {
@@ -160,7 +205,8 @@ function statusText() {
   else if (today) parts.push(`本日：${today.content}${active ? "" : "（訓練時間外のためチャイムなし）"}`);
   else parts.push(active ? "本日：日別計画表にない日です" : "本日は訓練日ではありません（チャイムなし）");
   if (!schedule.length) parts.push("チャイム時刻が設定されていません");
-  parts.push(audioReady ? "音：オン" : "音：オフ（画面をクリックしてください）");
+  if (agentSound) parts.push("チャイム音：常駐プログラム" + (audioReady ? "　BGM：オン" : "　BGM：オフ（画面をクリックすると流れます）"));
+  else parts.push(audioReady ? "音：オン" : "音：オフ（画面をクリックしてください）");
   $("status").textContent = parts.join("　／　");
 }
 
@@ -196,6 +242,11 @@ function startAudio() {
   returnToSchedule(); // 今の表示のBGMを流し始める
 }
 $("startOverlay").addEventListener("click", startAudio);
+// 常駐プログラムがチャイム音を鳴らすときは、表示を隠さない（BGMは画面のどこかをクリックすると流れる）
+if (agentSound) {
+  $("startOverlay").hidden = true;
+  document.addEventListener("click", startAudio, { once: true });
+}
 $("btnManual").addEventListener("click", openManual);
 $("btnBack").addEventListener("click", () => { $("manual").close(); returnToSchedule(); });
 $("btnClose").addEventListener("click", () => $("manual").close());

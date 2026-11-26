@@ -45,6 +45,7 @@ function initBasic() {
   $("clockColor").value = hex(style.clock_color, "#000000");
   $("imgFit").value = ["width", "cover", "contain"].includes(style.img_fit) ? style.img_fit : "width";
   $("trainingOnly").checked = cfg.training_days_only !== false;
+  $("agentSound").checked = cfg.agent_sound === true;
   $("font").value = style.font || "";
   $("imgW").value = style.img_width ?? "";
   $("imgH").value = style.img_height ?? "";
@@ -185,6 +186,7 @@ function collect() {
   return {
     chime_sound: $("chimeSound").value, standby_image: $("standbyImage").value, standby_bgm: $("standbyBgm").value,
     training_days_only: $("trainingOnly").checked,
+    agent_sound: $("agentSound").checked,
     style: {
       bgcolor: $("bgcolor").value, clock_color: $("clockColor").value, img_fit: $("imgFit").value,
       font: $("font").value.trim(),

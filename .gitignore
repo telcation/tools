@@ -29,3 +29,7 @@ deploy_*
 id_*
 *.pem
 *.key
+
+# チャイムの常駐プログラムが作る控え・記録（手元で試したときにできる）
+chime/agent/chime_agent_data/
+chime/agent/chime_agent.log*

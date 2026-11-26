@@ -56,6 +56,7 @@ DEFAULT_CHIME = {
     "standby_image": "",
     "standby_bgm": "",
     "training_days_only": True,
+    "agent_sound": False,     # True＝チャイム音は教室PCの常駐プログラム（chime_agent.py）が鳴らす（表示画面では鳴らさない）
     "style": DEFAULT_STYLE,
     "schedule": [],           # 空のときは時間割表から自動で作る（表示画面・編集画面とも）
     "subjects": {},
@@ -256,6 +257,7 @@ class Store:
             "standby_image": file(raw.get("standby_image"), IMAGE_EXT, "準備中画面の画像"),
             "standby_bgm": file(raw.get("standby_bgm"), AUDIO_EXT, "準備中画面のBGM"),
             "training_days_only": bool(raw.get("training_days_only", True)),
+            "agent_sound": bool(raw.get("agent_sound", False)),
             "style": style, "schedule": schedule, "subjects": subjects,
             "days": days, "displays": displays,
         }

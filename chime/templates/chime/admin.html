@@ -67,6 +67,31 @@
     </ol>
     <p class="hint">アンインストールは、アプリのウィンドウ右上の「…」→「アプリの設定」→「アンインストール」、または上の <code>edge://apps</code> から行います。
       以前の起動用ファイル（start_chime.bat）やショートカットは、アプリを使う場合は不要です。</p>
+
+    <h3>チャイム音を確実に鳴らす（常駐プログラム）</h3>
+    <p class="hint">ブラウザは、ウィンドウが隠れたり最小化されたりすると省電力のためにタイマーを遅らせ、自動再生も制限するため、チャイムが鳴らないことがあります。
+      教室のPCで常駐プログラム（Python）を動かすと、<strong>チャイム音はブラウザを使わずに</strong>鳴らします（表示の切り替えとBGMは、これまでどおりこの画面のアプリ）。</p>
+    <ol class="steps">
+      <li>教室のPCに Python 3 をインストールしておく（追加のライブラリは不要）</li>
+      <li>次の2つを同じフォルダ（例：<code>ドキュメント\chime_agent</code>）に保存する：
+        <a href="{{ url_for('chime.agent_download', name='chime_agent.py') }}">chime_agent.py</a>・
+        <a href="{{ url_for('chime.agent_download', name='start_chime_agent.bat') }}">start_chime_agent.bat</a></li>
+      <li><code>start_chime_agent.bat</code> をダブルクリックして起動する（画面には何も出ません）。
+        しばらくして、この画面を読み込み直し、下の表に教室のPCの名前が「動いています」と出れば成功です。
+        音の確認は、保存したフォルダで <code>start_chime_agent.bat test</code> を実行します（その場で1回鳴らす）</li>
+      <li>ログイン時に自動で起動する：<code>Win + R</code> →「<code>shell:startup</code>」で開くフォルダに、<code>start_chime_agent.bat</code> のショートカットを置く</li>
+      <li>下の「基本設定」で「チャイム音は常駐プログラムで鳴らす」にチェックを入れて保存する（この画面のアプリと二重に鳴らないように）</li>
+    </ol>
+    <p class="hint">常駐プログラムは5分ごとに設定を取りに来て、1週間先までの時刻を手元に控えます（サーバーにつながらない日も、控えの時刻で鳴らします）。
+      時刻に少し遅れても3分以内なら鳴らし、訓練のある時間帯は PC がスリープしないようにします。</p>
+    <div class="scroll"><table class="mx plan">
+      <tr><th>PC</th><th>最後に取りに来た時刻</th><th>状態</th></tr>
+      {% for a in agents %}
+      <tr><td class="left">{{ a.pc }}</td><td>{{ a.time }}</td><td>{% if a.ok %}動いています{% else %}<strong>15分以上取りに来ていません</strong>{% endif %}</td></tr>
+      {% else %}
+      <tr><td colspan="3">まだ常駐プログラムからの接続はありません</td></tr>
+      {% endfor %}
+    </table></div>
   </section>
 
   <section class="step">
@@ -154,6 +179,7 @@
       <div><label for="standbyImage">準備中画面の画像</label><select id="standbyImage" data-media="image" data-none="（なし）"></select></div>
       <div><label for="standbyBgm">準備中画面のBGM</label><select id="standbyBgm" data-media="audio" data-none="（なし）"></select></div>
     </div>
+    <label class="chk"><input type="checkbox" id="agentSound">チャイム音は常駐プログラムで鳴らす（教室のPCで chime_agent.py を動かしているとき。表示画面ではチャイム音を鳴らさず、表示の切り替えとBGMだけ行う）</label>
     <label class="chk"><input type="checkbox" id="trainingOnly">日別計画表の訓練日だけチャイムを鳴らす（土日・祝日・0Hの日は鳴らさない）</label>
     <p class="hint" id="planNote"></p>
 

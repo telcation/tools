@@ -3,23 +3,36 @@
 ------------------------------------------------
   /tools/chime/              教室のPCで全画面表示するチャイム画面（パスワードなし。個人情報は含まない）
   /tools/chime/media/<名前>  アップロードした素材（チャイム音・画像・BGM）
+  /tools/chime/news.json     休憩中のニュース（表示画面が休憩のたびに取りに来る）
+  /tools/chime/agent.json    今日から数日分のチャイム時刻（教室PCの常駐プログラム chime_agent.py が取りに来る）
+  /tools/chime/agent/<名前>  常駐プログラムのダウンロード（chime_agent.py・start_chime_agent.bat）
   /tools/chime/admin         チャイムの設定（講師用・パスワード付き）
 """
 import json
-from datetime import date
+import re
+import threading
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
-from flask import Blueprint, Response, redirect, render_template, request, send_from_directory, url_for
+from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 import core
 from .store import Store
 from .news import News
 from .today import Today
+from .schedule import chimes_ahead
 
 bp = Blueprint("chime", __name__, template_folder="templates",
                static_folder="static", static_url_path="/static")
 STORE = Store(core.DATA_DIR)
 TODAY = Today(core.DATA_DIR)
 NEWS = News(core.DATA_DIR)
+AGENT_DIR = Path(__file__).parent / "agent"
+AGENT_FILES = {"chime_agent.py", "start_chime_agent.bat"}
+AGENT_SEEN = Path(core.DATA_DIR) / "agent_seen.json"
+AGENT_DAYS = 8          # 前日〜1週間先（サーバーと教室PCで日付がずれても困らないよう前日から）
+NEWS_MAX_AGE = timedelta(minutes=10)  # 休憩のたびに新しくする（続けて開いたときは10分以内の内容を使う）
+_seen_lock = threading.Lock()
 
 
 def today_data():
@@ -29,12 +42,45 @@ def today_data():
     return TODAY.get()
 
 
-def news_data(cfg=None):
+def news_data(cfg=None, max_age=None):
     """休憩中に表示するニュース（表示しない設定・取得元なしのときは取りに行かない）"""
     n = (cfg or STORE.load())["news"]
     if not n.get("enabled", True) or not n.get("feeds"):
         return None
-    return NEWS.get(n["feeds"], n["words"], n["exclude"])
+    return NEWS.get(n["feeds"], n["words"], n["exclude"], max_age=max_age)
+
+
+def load_agent_seen():
+    try:
+        return json.loads(AGENT_SEEN.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def mark_agent_seen(pc, version):
+    """常駐プログラムが最後に取りに来た時刻を PC ごとに記録（講師用画面で動いているか確かめる）"""
+    pc = re.sub(r"[^\w\-.]", "_", pc or "")[:40] or "不明"
+    with _seen_lock:
+        seen = load_agent_seen()
+        seen[pc] = {"time": datetime.now().strftime("%Y-%m-%d %H:%M"), "version": str(version or "")[:20]}
+        seen = dict(sorted(seen.items(), key=lambda kv: kv[1]["time"], reverse=True)[:20])
+        AGENT_SEEN.parent.mkdir(parents=True, exist_ok=True)
+        tmp = AGENT_SEEN.with_suffix(".tmp")
+        tmp.write_text(json.dumps(seen, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(AGENT_SEEN)
+
+
+def agent_seen_list():
+    """講師用画面の表示用：[{pc, time, version, ok}]（ok＝15分以内に取りに来ている）"""
+    now = datetime.now()
+    out = []
+    for pc, v in load_agent_seen().items():
+        try:
+            ok = now - datetime.strptime(v["time"], "%Y-%m-%d %H:%M") <= timedelta(minutes=15)
+        except (KeyError, ValueError):
+            ok = False
+        out.append({"pc": pc, "time": v.get("time", ""), "version": v.get("version", ""), "ok": ok})
+    return out
 
 
 @bp.route("/")
@@ -42,6 +88,47 @@ def index():
     return render_template("chime/chime.html", plan_json=core.plan_json_for_page(),
                            chime_json=core.to_page_json(STORE.load()), today_json=core.to_page_json(today_data()),
                            news_json=core.to_page_json(news_data()))
+
+
+@bp.route("/news.json")
+def news_json():
+    """休憩中のニュース（表示画面が休憩の時刻になるたびに取りに来る。10分より古ければ取り直す）"""
+    data = news_data(max_age=NEWS_MAX_AGE) or {"items": [], "fetched": ""}
+    return jsonify({"items": data.get("items", []), "fetched": data.get("fetched", "")}), 200, {"Cache-Control": "no-store"}
+
+
+@bp.route("/agent.json")
+def agent_json():
+    """教室PCの常駐プログラム用：チャイム音と、前日から1週間先までのチャイム時刻"""
+    cfg = STORE.load()
+    plan = core.load_plan()
+    snd = None
+    if cfg.get("chime_sound"):
+        p = STORE.media_dir / cfg["chime_sound"]
+        if p.is_file():
+            st = p.stat()
+            snd = {"name": p.name, "url": url_for("chime.media", name=p.name, _external=True),
+                   "size": st.st_size, "mtime": int(st.st_mtime)}
+    try:
+        mark_agent_seen(request.args.get("pc", ""), request.args.get("v", ""))
+    except OSError:
+        pass  # 記録に失敗しても時刻は返す
+    data = {
+        "generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "config_updated": cfg.get("updated"),
+        "plan_updated": (plan or {}).get("updated"),
+        "chime_sound": snd,
+        "days": chimes_ahead(cfg, plan, date.today() - timedelta(days=1), AGENT_DAYS),
+    }
+    return jsonify(data), 200, {"Cache-Control": "no-store"}
+
+
+@bp.route("/agent/<name>")
+def agent_download(name):
+    """常駐プログラムのダウンロード（教室PCでこの画面から保存できるように）"""
+    if name not in AGENT_FILES:
+        abort(404)
+    return send_from_directory(AGENT_DIR, name, as_attachment=True, max_age=0)
 
 
 @bp.route("/manifest.webmanifest")
@@ -84,6 +171,7 @@ def render_admin(message="", status=200):
                            media=media, usage=STORE.usage(),
                            today=today, today_json=core.to_page_json(today),
                            news=news, news_json=core.to_page_json(news),
+                           agents=agent_seen_list(),
                            cfg_news=STORE.load()["news"]), status
 
 
