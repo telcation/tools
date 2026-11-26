@@ -5,7 +5,7 @@
   /tools/chime/media/<名前>  アップロードした素材（チャイム音・画像・BGM）
   /tools/chime/news.json     休憩中のニュース（表示画面が休憩のたびに取りに来る）
   /tools/chime/agent.json    今日から数日分のチャイム時刻（教室PCの常駐プログラム chime_agent.py が取りに来る）
-  /tools/chime/agent/<名前>  常駐プログラムのダウンロード（chime_agent.py・start_chime_agent.bat）
+  /tools/chime/agent/<名前>  常駐プログラムのダウンロード（chime_agent.zip＝Python 同梱・chime_agent.py・start_chime_agent.bat）
   /tools/chime/admin         チャイムの設定（講師用・パスワード付き）
 """
 import json
@@ -14,13 +14,15 @@ import threading
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
+from flask import (Blueprint, Response, abort, jsonify, redirect, render_template, request, send_file,
+                   send_from_directory, url_for)
 
 import core
 from .store import Store
 from .news import News
 from .today import Today
 from .schedule import chimes_ahead
+from .agent_zip import AgentZip
 
 bp = Blueprint("chime", __name__, template_folder="templates",
                static_folder="static", static_url_path="/static")
@@ -30,6 +32,7 @@ NEWS = News(core.DATA_DIR)
 AGENT_DIR = Path(__file__).parent / "agent"
 AGENT_FILES = {"chime_agent.py", "start_chime_agent.bat"}
 AGENT_SEEN = Path(core.DATA_DIR) / "agent_seen.json"
+AGENT_ZIP = AgentZip(core.DATA_DIR, AGENT_DIR)
 AGENT_DAYS = 8          # 前日〜1週間先（サーバーと教室PCで日付がずれても困らないよう前日から）
 NEWS_MAX_AGE = timedelta(minutes=10)  # 休憩のたびに新しくする（続けて開いたときは10分以内の内容を使う）
 _seen_lock = threading.Lock()
@@ -126,6 +129,17 @@ def agent_json():
 @bp.route("/agent/<name>")
 def agent_download(name):
     """常駐プログラムのダウンロード（教室PCでこの画面から保存できるように）"""
+    if name == "chime_agent.zip":
+        try:
+            path = AGENT_ZIP.build()
+        except Exception as e:
+            return Response("Python 同梱の zip を用意できませんでした"
+                            f"（{type(e).__name__}: {e}）。\n"
+                            "サーバーから www.python.org に接続できるか確認してください。"
+                            "急ぐ場合は、チャイムの設定画面の「個別のファイル」から chime_agent.py と "
+                            "start_chime_agent.bat を保存し、教室のPCに Python をインストールして使ってください。",
+                            503, mimetype="text/plain")
+        return send_file(path, as_attachment=True, download_name="chime_agent.zip", max_age=0)
     if name not in AGENT_FILES:
         abort(404)
     return send_from_directory(AGENT_DIR, name, as_attachment=True, max_age=0)
@@ -161,6 +175,7 @@ def media(name):
 
 
 def render_admin(message="", status=200):
+    AGENT_ZIP.prewarm()  # 常駐プログラムの zip を裏で用意しておく
     media = STORE.list_media()
     today = today_data()
     news = news_data()

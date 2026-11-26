@@ -72,16 +72,21 @@
     <p class="hint">ブラウザは、ウィンドウが隠れたり最小化されたりすると省電力のためにタイマーを遅らせ、自動再生も制限するため、チャイムが鳴らないことがあります。
       教室のPCで常駐プログラム（Python）を動かすと、<strong>チャイム音はブラウザを使わずに</strong>鳴らします（表示の切り替えとBGMは、これまでどおりこの画面のアプリ）。</p>
     <ol class="steps">
-      <li>教室のPCに Python 3 をインストールしておく（追加のライブラリは不要）</li>
-      <li>次の2つを同じフォルダ（例：<code>ドキュメント\chime_agent</code>）に保存する：
-        <a href="{{ url_for('chime.agent_download', name='chime_agent.py') }}">chime_agent.py</a>・
-        <a href="{{ url_for('chime.agent_download', name='start_chime_agent.bat') }}">start_chime_agent.bat</a></li>
-      <li><code>start_chime_agent.bat</code> をダブルクリックして起動する（画面には何も出ません）。
+      <li><a href="{{ url_for('chime.agent_download', name='chime_agent.zip') }}"><strong>常駐プログラムを zip でダウンロード</strong></a>
+        （約12MB。Python が入っているので、教室のPCに Python をインストールする必要はありません）</li>
+      <li>ダウンロードした zip を右クリック →「プロパティ」→ 下の「許可する」にチェック →「OK」
+        （これをしないと、起動のたびに警告が出ることがあります）</li>
+      <li>zip を右クリック →「すべて展開」で、ドキュメントなど消えない場所に展開する</li>
+      <li>展開した <code>chime_agent</code> フォルダの <code>start_chime_agent.bat</code> をダブルクリックして起動する（画面には何も出ません）。
         しばらくして、この画面を読み込み直し、下の表に教室のPCの名前が「動いています」と出れば成功です。
-        音の確認は、保存したフォルダで <code>start_chime_agent.bat test</code> を実行します（その場で1回鳴らす）</li>
+        音の確認は、そのフォルダで <code>start_chime_agent.bat test</code> を実行します（その場で1回鳴らす）</li>
       <li>ログイン時に自動で起動する：<code>Win + R</code> →「<code>shell:startup</code>」で開くフォルダに、<code>start_chime_agent.bat</code> のショートカットを置く</li>
       <li>下の「基本設定」で「チャイム音は常駐プログラムで鳴らす」にチェックを入れて保存する（この画面のアプリと二重に鳴らないように）</li>
     </ol>
+    <p class="hint">新しい版にするときは、新しい zip を同じ場所に展開して上書きします（上書きの前に、タスクマネージャーで pythonw.exe を終了）。
+      Python がインストール済みのPCでは、個別のファイル
+      （<a href="{{ url_for('chime.agent_download', name='chime_agent.py') }}">chime_agent.py</a>・
+      <a href="{{ url_for('chime.agent_download', name='start_chime_agent.bat') }}">start_chime_agent.bat</a>）を同じフォルダに保存して使うこともできます。</p>
     <p class="hint">常駐プログラムは5分ごとに設定を取りに来て、1週間先までの時刻を手元に控えます（サーバーにつながらない日も、控えの時刻で鳴らします）。
       時刻に少し遅れても3分以内なら鳴らし、訓練のある時間帯は PC がスリープしないようにします。</p>
     <div class="scroll"><table class="mx plan">

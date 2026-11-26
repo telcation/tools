@@ -84,12 +84,14 @@
 ブラウザは、ウィンドウが隠れたり最小化されたりすると省電力のためにタイマーを遅らせ（5分以上隠れていると1分に1回程度）、音の自動再生も制限します。そのため、Web 版だけではチャイムが鳴らないことがありました。
 教室のPCで常駐プログラムを動かすと、**チャイム音はブラウザを使わずに鳴らします**。表示の切り替えと BGM は、これまでどおりチャイムのアプリ（Edge）が行います。
 
-1. 教室のPCに Python 3（3.8 以降）をインストール（追加のライブラリは不要）
-2. チャイムの設定（`/tools/chime/admin`）の「1. 教室のPCにインストール」にあるリンクから、`chime_agent.py` と `start_chime_agent.bat` を同じフォルダに保存
-3. `start_chime_agent.bat` をダブルクリック（画面は出ません）。チャイムの設定の表に、PC の名前が「動いています」と出れば成功
+1. チャイムの設定（`/tools/chime/admin`）の「1. 教室のPCにインストール」にある「**常駐プログラムを zip でダウンロード**」を押す
+   - zip には Python 公式の「埋め込み用（embeddable）」パッケージが入っているので、**教室のPCに Python をインストールする必要はありません**
+   - zip を右クリック →「プロパティ」→「許可する」にチェックしてから、「すべて展開」でドキュメントなどに展開する
+   - Python がインストール済みのPCでは、同じ場所にあるリンクから `chime_agent.py` と `start_chime_agent.bat` を個別に保存して使うこともできます
+2. 展開した `chime_agent` フォルダの `start_chime_agent.bat` をダブルクリック（画面は出ません）。チャイムの設定の表に、PC の名前が「動いています」と出れば成功
    - 音の確認：`start_chime_agent.bat test`（その場で1回鳴らす）／今日の時刻の確認：`start_chime_agent.bat list`
-4. ログイン時に自動で起動：`Win + R` →「`shell:startup`」のフォルダに `start_chime_agent.bat` のショートカットを置く
-5. チャイムの設定の「基本設定」で「**チャイム音は常駐プログラムで鳴らす**」にチェックして保存（アプリと二重に鳴らないように）
+3. ログイン時に自動で起動：`Win + R` →「`shell:startup`」のフォルダに `start_chime_agent.bat` のショートカットを置く
+4. チャイムの設定の「基本設定」で「**チャイム音は常駐プログラムで鳴らす**」にチェックして保存（アプリと二重に鳴らないように）
 
 | 常駐プログラムのしくみ | 内容 |
 |---|---|
@@ -99,6 +101,7 @@
 | スリープ | 最初のチャイムの15分前〜最後のチャイムの5分後は、PC と画面をスリープさせない |
 | 記録 | 鳴らした・鳴らせなかった・遅れた・サーバーにつながらなかった、を同じフォルダの `chime_agent.log` に残す |
 | 二重起動 | 2つ目は起動してもすぐ終了する |
+| zip の作り方 | サーバーが python.org から埋め込み用 Python（`chime/agent_zip.py` の `PY_VERSION`）を1回だけ取得し、SHA-256 を照合して `~/apps/tools-data/python-embed/` に保存。`chime_agent.py` などと一緒に zip にして `~/apps/tools-data/agent-zip/` に置き、常駐プログラムが変わったときだけ作り直す |
 | 動作の確認 | 取得のたびに PC 名と時刻をサーバーが記録し、チャイムの設定に表示（15分以上来ていなければ強調） |
 
 - 時刻の決まり（訓練日だけ鳴らす・時間割表から作る）は、表示画面（`chime_common.js`）とサーバー（`chime/schedule.py`）の両方にあります。片方を変えたら、もう片方も合わせてください
@@ -189,6 +192,7 @@ tools/
 │   ├─ schedule.py         その日のチャイム時刻の計算（常駐プログラム向け・表示画面と同じ決まり）
 │   ├─ start_chime.bat     教室のPC用の起動ファイル（Edge のアプリモード・最大化）
 │   ├─ agent/chime_agent.py / start_chime_agent.bat  教室のPCの常駐プログラム（チャイム音を鳴らす）
+│   ├─ agent_zip.py        常駐プログラムを Python（埋め込み用）ごと zip にまとめて配る
 │   ├─ templates/chime/chime.html / admin.html
 │   └─ static/chime.js / chime.css / admin_chime.js / chime_common.js
 ├─ namepicker/             名前ピッカー（/tools/namepicker/）
