@@ -37,22 +37,15 @@ jobs:
             --exclude 'venv/' --exclude '__pycache__/' \
             --exclude 'deploy/' --exclude 'sample_roster.txt' \
             -e "ssh -i ~/.ssh/id_deploy -p ${{ secrets.SSH_PORT }}" \
-            ./ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${APP_DIR}/"
+            ./ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:./"
 
+      # HP 側の鍵は command="/usr/local/sbin/ssh-deploy-gate tools" で制限している。
+      # rsync は ${APP_DIR} の中にしか書けない（送り先の ./ が ${APP_DIR} になる）。
+      # pip install・再起動・ヘルスチェックは HP の /usr/local/sbin/tools-deploy が行う。
       - name: 依存関係を更新して再起動
         run: |
           ssh -i ~/.ssh/id_deploy -p ${{ secrets.SSH_PORT }} \
-            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "bash -s -- ${APP_DIR}" <<'REMOTE'
-          set -e
-          cd "$1"
-          [ -d venv ] || python3 -m venv venv
-          venv/bin/pip install --quiet --upgrade pip
-          venv/bin/pip install --quiet -r requirements.txt
-          sudo /usr/bin/systemctl restart tools
-          sleep 2
-          sudo /usr/bin/systemctl is-active tools
-          curl -fsS http://127.0.0.1:5012/healthz && echo " ← 起動確認OK"
-          REMOTE
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" deploy
 
       - name: 後片付け
         if: always()
