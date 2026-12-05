@@ -6,6 +6,7 @@ After=network.target
 [Service]
 User=appuser
 Group=appuser
+NoNewPrivileges=yes
 WorkingDirectory=/home/appuser/apps/tools
 ExecStart=/home/appuser/apps/tools/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5012 app:app
 Restart=always
