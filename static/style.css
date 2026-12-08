@@ -196,3 +196,14 @@ ol.steps li{margin:8px 0}
 .copyRow{display:flex;align-items:center;gap:8px;margin:4px 0;flex-wrap:wrap}
 .copyRow code{background:var(--soft);padding:3px 8px;border-radius:4px;word-break:break-all}
 .copyBtn{padding:3px 10px;font-size:.88rem}
+
+/* メモ（付せんのような欄。四隅のどこかに表示。時計＝上の中央、下の帯・ボタン＝下の端を避ける） */
+.memo{position:absolute;z-index:6;width:max-content;max-width:min(32vw,640px);max-height:42vh;overflow:hidden;
+  padding:.45em .7em .55em;border-radius:10px;box-shadow:0 3px 14px rgba(0,0,0,.3);line-height:1.4;
+  border-top:.35em solid rgba(0,0,0,.18)}
+.memo-top-right{top:12px;right:14px}
+.memo-top-left{top:12px;left:14px}
+.memo-bottom-right{bottom:56px;right:14px}
+.memo-bottom-left{bottom:56px;left:14px}
+.memoHead{font-size:.55em;font-weight:700;opacity:.7;letter-spacing:.1em;margin-bottom:.15em}
+.memoText{white-space:pre-wrap;overflow-wrap:anywhere;font-weight:700}

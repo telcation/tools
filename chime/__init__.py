@@ -4,6 +4,7 @@
   /tools/chime/              教室のPCで全画面表示するチャイム画面（パスワードなし。個人情報は含まない）
   /tools/chime/media/<名前>  アップロードした素材（チャイム音・画像・BGM）
   /tools/chime/news.json     休憩中のニュース（表示画面が休憩のたびに取りに来る）
+  /tools/chime/memo.json     表示画面の「メモ」（表示画面が30秒ごとに取りに来る）
   /tools/chime/agent.json    今日から数日分のチャイム時刻（教室PCの常駐プログラム chime_agent.py が取りに来る）
   /tools/chime/agent/<名前>  常駐プログラムのダウンロード（chime_agent.zip＝Python 同梱・chime_agent.py・start_chime_agent.bat）
   /tools/chime/admin         チャイムの設定（講師用・パスワード付き）
@@ -19,6 +20,7 @@ from flask import (Blueprint, Response, abort, jsonify, redirect, render_templat
 
 import core
 from .store import Store
+from .memo import Memo, POSITIONS as MEMO_POSITIONS
 from .news import News
 from .today import Today
 from .schedule import chimes_ahead
@@ -29,6 +31,7 @@ bp = Blueprint("chime", __name__, template_folder="templates",
 STORE = Store(core.DATA_DIR)
 TODAY = Today(core.DATA_DIR)
 NEWS = News(core.DATA_DIR)
+MEMO = Memo(core.DATA_DIR)
 AGENT_DIR = Path(__file__).parent / "agent"
 AGENT_FILES = {"chime_agent.py", "start_chime_agent.bat"}
 AGENT_SEEN = Path(core.DATA_DIR) / "agent_seen.json"
@@ -90,7 +93,14 @@ def agent_seen_list():
 def index():
     return render_template("chime/chime.html", plan_json=core.plan_json_for_page(),
                            chime_json=core.to_page_json(STORE.load()), today_json=core.to_page_json(today_data()),
-                           news_json=core.to_page_json(news_data()))
+                           news_json=core.to_page_json(news_data()),
+                           memo_json=core.to_page_json(MEMO.load()))
+
+
+@bp.route("/memo.json")
+def memo_json():
+    """表示画面の「メモ」（表示画面が30秒ごとに取りに来る。講師用画面で保存するとすぐ変わる）"""
+    return jsonify(MEMO.load()), 200, {"Cache-Control": "no-store"}
 
 
 @bp.route("/news.json")
@@ -174,7 +184,7 @@ def media(name):
     return send_from_directory(STORE.media_dir, Store.safe_name(name), max_age=3600)
 
 
-def render_admin(message="", status=200):
+def render_admin(message="", status=200, memo_draft=None):
     AGENT_ZIP.prewarm()  # 常駐プログラムの zip を裏で用意しておく
     media = STORE.list_media()
     today = today_data()
@@ -187,6 +197,8 @@ def render_admin(message="", status=200):
                            today=today, today_json=core.to_page_json(today),
                            news=news, news_json=core.to_page_json(news),
                            agents=agent_seen_list(),
+                           memo={**MEMO.load(), **(memo_draft or {})}, memo_json=core.to_page_json(MEMO.load()),
+                           memo_positions=MEMO_POSITIONS,
                            cfg_news=STORE.load()["news"]), status
 
 
@@ -209,6 +221,24 @@ def admin_save():
     except (ValueError, TypeError, AttributeError) as e:
         return render_admin(f"保存できませんでした：{e}", 400)
     return back(f"{data['updated']} に保存しました")
+
+
+@bp.route("/admin/memo", methods=["POST"])
+def admin_memo_save():
+    """メモだけを保存する（ほかの設定とは別。表示画面には30秒以内に反映）"""
+    core.require_admin_post()
+    form = request.form.to_dict()
+    if request.form.get("clear"):
+        form["text"] = ""
+    try:
+        m = MEMO.save(form)
+    except ValueError as e:
+        # 入力した内容を消さずに表示し直す
+        return render_admin(f"メモを保存できませんでした：{e}", 400,
+                            memo_draft={k: form.get(k, "") for k in ("text", "size", "position", "color", "bg")})
+    if not m["text"]:
+        return back(f"{m['updated']} にメモを消しました（表示画面のメモは30秒以内に消えます）")
+    return back(f"{m['updated']} にメモを保存しました（表示画面には30秒以内に反映されます）")
 
 
 @bp.route("/admin/upload", methods=["POST"])

@@ -37,8 +37,34 @@
     <a class="adminLink" href="{{ url_for('index') }}">トップページへ</a>
   </nav>
 
+  <section class="step" id="memoBox">
+    <h2><span class="n">1</span>メモ（チャイム表示画面に表示）</h2>
+    <p class="hint">ここに書いた内容が、チャイム表示画面の隅に付せんのように表示されます（例：「14時から避難訓練」「課題の提出は金曜まで」）。
+      「メモを保存する」を押すと、教室のPCを操作しなくても<strong>30秒以内</strong>に表示が変わります。空にすると表示されません。
+      ほかの設定とは別に保存されます。</p>
+    <form method="post" action="{{ url_for('chime.admin_memo_save') }}" id="memoForm">
+      <label for="memoText">メモ（1000文字まで・改行できます）</label>
+      <textarea id="memoText" name="text" maxlength="1000" rows="5">{{ memo.text }}</textarea>
+      <div class="counter"><span id="memoCount">0</span> / 1000 文字{% if memo.updated %}　（最後に保存：{{ memo.updated }}）{% endif %}</div>
+      <div class="grid4">
+        <div><label for="memoPos">表示する場所</label>
+          <select id="memoPos" name="position">
+            {% for k, v in memo_positions.items() %}<option value="{{ k }}"{% if memo.position == k %} selected{% endif %}>{{ v }}</option>{% endfor %}
+          </select></div>
+        <div><label for="memoSize">文字の大きさ（px）</label><input type="number" id="memoSize" name="size" min="12" max="120" value="{{ memo.size }}"></div>
+        <div><label for="memoColor">文字の色</label><input type="color" id="memoColor" name="color" value="{{ memo.color }}"></div>
+        <div><label for="memoBg">背景の色</label><input type="color" id="memoBg" name="bg" value="{{ memo.bg }}"></div>
+      </div>
+      <p class="hint">収まらないときは、表示画面で文字が自動で小さくなります。下の「チャイム時刻」の「テスト実行」でも見え方を確かめられます（保存前の内容で表示）。</p>
+      <div class="row gap-y">
+        <button type="submit" class="primary fixed">メモを保存する</button>
+        <button type="submit" name="clear" value="1" class="danger fixed" id="memoClear">メモを消す</button>
+      </div>
+    </form>
+  </section>
+
   <section class="step" id="installBox">
-    <h2><span class="n">1</span>教室のPCにインストール（アプリとして使う）</h2>
+    <h2><span class="n">2</span>教室のPCにインストール（アプリとして使う）</h2>
     <p class="hint">チャイムを Edge の「アプリ」としてインストールすると、クラスロゴのアイコンで、アドレスバーやタブのない専用のウィンドウで開きます。
       タスクバーは残り、タスクバーへのピン留めもできます。<strong>教室のPCで、この画面を Edge で開いて</strong>操作してください。</p>
 
@@ -100,7 +126,7 @@
   </section>
 
   <section class="step">
-    <h2><span class="n">2</span>素材（チャイム音・画像・BGM）</h2>
+    <h2><span class="n">3</span>素材（チャイム音・画像・BGM）</h2>
     <p class="hint">アップロードした素材は下の設定で選べます。同じ名前のファイルをアップロードすると差し替えになります。
       画像：png / jpg / gif / webp、音声：mp3 / wav / ogg / m4a（1ファイル30MBまで）。<br>
       <strong>アップロード・削除をするとページが読み込み直されます。設定を変更中のときは、先に「設定を保存する」を押してください。</strong></p>
@@ -130,7 +156,7 @@
   </section>
 
   <section class="step">
-    <h2><span class="n">3</span>今日は何の日？（Wikipedia から自動取得）</h2>
+    <h2><span class="n">4</span>今日は何の日？（Wikipedia から自動取得）</h2>
     <p class="hint">準備中画面の下半分に、日本語版 Wikipedia の日付ページ（例：「11月16日」）から、記念日・年中行事と、IT・コンピュータに関係するできごとを表示します。
       サーバーが取得して保存し、1度取得した日は30日間そのまま使います。表示の有無・大きさ・位置は下の「基本設定」で変えられます。</p>
     {% if today is none %}
@@ -155,7 +181,7 @@
   </section>
 
   <section class="step">
-    <h2><span class="n">4</span>休憩中のニュース（Java・Python）</h2>
+    <h2><span class="n">5</span>休憩中のニュース（Java・Python）</h2>
     <p class="hint">チャイム時刻の「表示文字」に「{{ (cfg_news.triggers or ['休憩'])|join('」「') }}」を含む時刻の画面で、下半分に Java・Python 関連のニュースを表示します。
       サーバーが下の「基本設定」の取得元（RSS / Atom）から取得し、3時間ごとに新しくします（表示画面は日付が変わると読み込み直します）。</p>
     {% if news is none %}
@@ -176,7 +202,7 @@
   <input type="hidden" name="chime" id="chimeField">
 
   <section class="step">
-    <h2><span class="n">5</span>基本設定</h2>
+    <h2><span class="n">6</span>基本設定</h2>
     <div class="grid2">
       <div><label for="chimeSound">チャイム音</label><select id="chimeSound" data-media="audio" data-none="（標準の電子音）"></select></div>
       <div class="row"><div><label for="bgcolor">背景色</label><input type="color" id="bgcolor"></div>
@@ -241,7 +267,7 @@
   </section>
 
   <section class="step">
-    <h2><span class="n">6</span>チャイム時刻</h2>
+    <h2><span class="n">7</span>チャイム時刻</h2>
     <p class="hint">時刻になるとチャイムが鳴り、表示文字・画像・BGMに切り替わります。最初の時刻より前は「準備中画面」です。
       BGMは次の時刻の2秒前からフェードアウトします。</p>
     <p class="hint" id="ttNote"></p>
@@ -261,20 +287,20 @@
   </section>
 
   <section class="step">
-    <h2><span class="n">7</span>準備中画面の「テキスト」「ツール」（科目ごと）</h2>
+    <h2><span class="n">8</span>準備中画面の「テキスト」「ツール」（科目ごと）</h2>
     <p class="hint">日別計画表の訓練内容から番号（①②…）と「（実技）」「（学科）」を外した単位でまとめています。ここに入れた内容が、その科目の全日に表示されます。</p>
     <div class="scroll"><table class="mx plan" id="subjTable"></table></div>
   </section>
 
   <section class="step">
-    <h2><span class="n">8</span>日ごとの上書き</h2>
+    <h2><span class="n">9</span>日ごとの上書き</h2>
     <p class="hint">特定の日だけ変えたいときに入力します。空欄の日は、科目ごとの設定（薄い文字）が表示されます。</p>
     <label class="chk"><input type="checkbox" id="showPast">過ぎた日も表示する</label>
     <div class="scroll"><table class="mx plan" id="dayTable"></table></div>
   </section>
 
   <section class="step">
-    <h2><span class="n">9</span>手動切替の項目（デスクトップ版の「表示設定.txt」）</h2>
+    <h2><span class="n">10</span>手動切替の項目（デスクトップ版の「表示設定.txt」）</h2>
     <p class="hint">チャイム表示画面の「手動切替」から選んで表示できる項目です（例：小テスト中、休講、避難訓練）。</p>
     <div class="row gap-y"><button type="button" id="addDisp" class="fixed">行を追加</button></div>
     <div class="scroll"><table class="mx plan" id="dispTable"></table></div>
@@ -288,6 +314,7 @@
     <div id="tsBtm" class="tsSlot" hidden></div>
     <div id="tsToday" class="today" hidden></div>
     <div id="tsNews" class="today" hidden></div>
+    <div id="tsMemo" class="memo" hidden><div class="memoHead">メモ</div><div class="memoText"></div></div>
     <div id="tsClock" class="tsClock"><div id="tsDate"></div><div id="tsTime"></div><div id="tsNext"></div></div>
     <div class="tsBar"><span id="tsLabel"></span>
       <span class="tsBtns"><span id="tsHint"></span>

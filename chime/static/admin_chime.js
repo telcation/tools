@@ -3,7 +3,7 @@
  * 画面で編集した内容を JSON にまとめ、「設定を保存する」でフォーム送信する（それ以外の通信はしない）
  */
 import { subjectKey, isTrainingDay, defaultSchedule, todayIso, readJson, infoFor,
-  applyStage, showPicture, showCenter, showSlots, showToday, showNews, isNewsTime } from "./chime_common.js";
+  applyStage, showPicture, showCenter, showSlots, showToday, showNews, isNewsTime, showMemo } from "./chime_common.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -236,6 +236,7 @@ function runTest() {
   const steps = [{ kind: "standby", label: "準備中画面（最初の時刻より前）" + (sample ? `　例：${label(sample.iso)} ${subjectKey(sample.content)}` : "") }]
     .concat(rows.map((e) => ({ kind: "entry", e, label: `${e.time}　${e.text || "（文字なし）"}${e.chime !== false ? "" : "（音なし）"}${isNewsTime(e.text, data.news) ? "（ニュース表示）" : ""}` })));
   applyStage({ stage: $("testStage"), clock: $("tsClock"), next: $("tsNext") }, st);
+  showMemo($("tsMemo"), memoFromForm());  // メモは保存前の入力内容で表示
   const d = new Date();
   $("tsDate").textContent = `${d.getFullYear()}（令和${d.getFullYear() - 2018}）年${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
   // 準備中画面は、最初の時刻の5分前として表示する
@@ -290,6 +291,27 @@ document.querySelectorAll("form.delForm").forEach((f) => f.addEventListener("sub
   if (!confirm(`「${f.elements.name.value}」を削除します。よろしいですか？`)) e.preventDefault();
   else dirty = false;
 }));
+// ---------- メモ ----------
+function memoFromForm() {
+  return { text: $("memoText").value, size: Number($("memoSize").value) || 32, position: $("memoPos").value,
+           color: $("memoColor").value, bg: $("memoBg").value };
+}
+function memoCount() { $("memoCount").textContent = $("memoText").value.length; }
+$("memoText").addEventListener("input", memoCount);
+// 保存していないメモがあるまま移動しようとしたら確かめる
+let memoDirty = false;
+$("memoForm").addEventListener("input", () => { memoDirty = true; });
+window.addEventListener("beforeunload", (e) => { if (memoDirty) { e.preventDefault(); e.returnValue = ""; } });
+memoCount();
+$("memoClear").addEventListener("click", (e) => {
+  if (!confirm("メモを消します。チャイム表示画面からも30秒以内に消えます。よろしいですか？")) e.preventDefault();
+});
+$("memoForm").addEventListener("submit", (e) => {
+  // メモだけを保存する。ほかの設定に保存前の変更があるときは確かめる（ページが読み込み直されて消えるため）
+  if (dirty && !confirm("保存していないほかの設定の変更は消えます。メモを保存しますか？")) e.preventDefault();
+  else { dirty = false; memoDirty = false; }
+});
+
 $("newsForm")?.addEventListener("submit", (e) => {
   if (dirty && !confirm("保存していない設定の変更は消えます。取り直しますか？")) e.preventDefault();
   else dirty = false;

@@ -7,11 +7,12 @@
  *  ・「チャイム音は常駐プログラムで鳴らす」設定のときは、チャイム音は教室PCの chime_agent.py に任せ、
  *    この画面では表示の切り替えとBGMだけを行う（ブラウザの省電力機能や自動再生の制限で鳴らないことを防ぐ）
  *  ・休憩中のニュースは、休憩の時刻になるたびにサーバーから新しい内容を取り直す
+ *  ・「メモ」は講師用のチャイム設定で書き換えられ、30秒ごとにサーバーから取り直す（教室PCの操作は不要）
  * 日程・設定はページに埋め込まれている。日付が変わったら、サーバーにつながることを確かめてから読み込み直す。
  */
 import { isTrainingDay, defaultSchedule, infoFor, todayIso, mediaUrl, readJson,
   applyStage, showPicture as drawPicture, showCenter as drawCenter, showSlots as drawSlots, showToday as drawToday,
-  showNews as drawNews, isNewsTime } from "./chime_common.js";
+  showNews as drawNews, isNewsTime, showMemo } from "./chime_common.js";
 
 const $ = (id) => document.getElementById(id);
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
@@ -167,6 +168,24 @@ async function fire(e) {
   if (e.chime !== false) await playChime();
   if (mode === "schedule") playBgm(e.bgm, e.time);
 }
+
+// ---------------- メモ ----------------
+const MEMO_POLL_MS = 30000;
+let memoInfo = readJson("memoData", null);
+showMemo($("memo"), memoInfo);
+// 30秒ごとに取り直し、変わっていたら表示し直す（つながらないときは今の表示のまま）
+function refreshMemo() {
+  fetch(new URL("memo.json", location.href), { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((m) => {
+      if (!m || typeof m !== "object") return;
+      if (JSON.stringify(m) !== JSON.stringify(memoInfo)) { memoInfo = m; showMemo($("memo"), memoInfo); }
+    })
+    .catch(() => {});
+}
+setInterval(refreshMemo, MEMO_POLL_MS);
+// 最小化などから戻ったときはすぐ取り直す
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshMemo(); });
 
 // ---------------- 時計とチャイムの監視 ----------------
 function hhmmNow() { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }

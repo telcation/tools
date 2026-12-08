@@ -217,3 +217,33 @@ function fitPanel(el, base) {
     li.hidden = true; li.dataset.cut = "1";
   }
 }
+
+// ---------------- メモ（講師用のチャイム設定で自由に書き換える。表示画面は30秒ごとに取り直す） ----------------
+// 文字だけを表示する（textContent。HTML は使わない）。空のときは出さない。
+// 四隅のどこかに置き、収まらないときは文字を小さくする（設定の大きさの40%まで）
+export function showMemo(el, memo) {
+  const text = (memo && memo.text || "").trim();
+  el.hidden = !text;
+  if (!text) return;
+  const pos = ["top-right", "top-left", "bottom-right", "bottom-left"].includes(memo.position) ? memo.position : "top-right";
+  el.className = `memo memo-${pos}`;
+  el.style.color = memo.color || "#000000";
+  el.style.background = memo.bg || "#fff59d";
+  el.querySelector(".memoText").textContent = text;
+  fitMemo(el, memo.size || 32);
+  if (!el.dataset.fitBound) {
+    el.dataset.fitBound = "1";
+    window.addEventListener("resize", () => { if (!el.hidden && el.__base) fitMemo(el, el.__base); });
+  }
+}
+
+function fitMemo(el, base) {
+  el.__base = base;
+  let size = base;
+  el.style.fontSize = `${size}px`;
+  // 最大の高さ（CSS の max-height）に収まるまで小さくする
+  while (el.scrollHeight > el.clientHeight + 1 && size > Math.max(12, base * 0.4)) {
+    size -= 1;
+    el.style.fontSize = `${size}px`;
+  }
+}
