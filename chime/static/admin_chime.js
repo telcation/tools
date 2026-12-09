@@ -3,7 +3,7 @@
  * 画面で編集した内容を JSON にまとめ、「設定を保存する」でフォーム送信する（それ以外の通信はしない）
  */
 import { subjectKey, isTrainingDay, defaultSchedule, todayIso, readJson, infoFor,
-  applyStage, showPicture, showCenter, showSlots, showToday, showNews, isNewsTime, showMemo } from "./chime_common.js";
+  applyStage, showPicture, showCenter, showSlots, showToday, showNews, isNewsTime, showMemos, MEMO_SLOTS, layoutCenter } from "./chime_common.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -236,7 +236,8 @@ function runTest() {
   const steps = [{ kind: "standby", label: "準備中画面（最初の時刻より前）" + (sample ? `　例：${label(sample.iso)} ${subjectKey(sample.content)}` : "") }]
     .concat(rows.map((e) => ({ kind: "entry", e, label: `${e.time}　${e.text || "（文字なし）"}${e.chime !== false ? "" : "（音なし）"}${isNewsTime(e.text, data.news) ? "（ニュース表示）" : ""}` })));
   applyStage({ stage: $("testStage"), clock: $("tsClock"), next: $("tsNext") }, st);
-  showMemo($("tsMemo"), memoFromForm());  // メモは保存前の入力内容で表示
+  // メモは保存前の入力内容で表示
+  showMemos({ left: $("tsMemoLeft"), center: $("tsMemoCenter"), right: $("tsMemoRight") }, memoFromForm(), $("testStage"));
   const d = new Date();
   $("tsDate").textContent = `${d.getFullYear()}（令和${d.getFullYear() - 2018}）年${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
   // 準備中画面は、最初の時刻の5分前として表示する
@@ -262,6 +263,7 @@ function runTest() {
     }
     const last = i === steps.length - 1;
     $("tsLabel").textContent = `テスト実行 ${i + 1} / ${steps.length}　${s.label}`;
+    layoutCenter($("testStage"), $("tsCenter"), $("tsClock"), $("tsMemoCenter"));
     $("tsHint").textContent = last ? "最後です。クリックで終了" : "クリックで次へ（← で前へ）";
     $("tsPrev").disabled = i === 0;
   };
@@ -291,21 +293,65 @@ document.querySelectorAll("form.delForm").forEach((f) => f.addEventListener("sub
   if (!confirm(`「${f.elements.name.value}」を削除します。よろしいですか？`)) e.preventDefault();
   else dirty = false;
 }));
-// ---------- メモ ----------
+// ---------- メモ（左上・画面中央・右上） ----------
 function memoFromForm() {
-  return { text: $("memoText").value, size: Number($("memoSize").value) || 32, position: $("memoPos").value,
-           color: $("memoColor").value, bg: $("memoBg").value };
+  const memos = {};
+  MEMO_SLOTS.forEach((slot) => {
+    memos[slot] = { text: $(`${slot}Text`).value, visible: $(`${slot}Visible`).checked,
+                    size: Number($(`${slot}Size`).value) || 32, color: $(`${slot}Color`).value, bg: $(`${slot}Bg`).value };
+  });
+  return { memos };
 }
-function memoCount() { $("memoCount").textContent = $("memoText").value.length; }
-$("memoText").addEventListener("input", memoCount);
+const memoCount = (slot) => { $(`${slot}Count`).textContent = $(`${slot}Text`).value.length; };
+MEMO_SLOTS.forEach((slot) => { $(`${slot}Text`).addEventListener("input", () => memoCount(slot)); memoCount(slot); });
 // 保存していないメモがあるまま移動しようとしたら確かめる
 let memoDirty = false;
 $("memoForm").addEventListener("input", () => { memoDirty = true; });
 window.addEventListener("beforeunload", (e) => { if (memoDirty) { e.preventDefault(); e.returnValue = ""; } });
-memoCount();
-$("memoClear").addEventListener("click", (e) => {
-  if (!confirm("メモを消します。チャイム表示画面からも30秒以内に消えます。よろしいですか？")) e.preventDefault();
-});
+
+// 「内容を消す」：その欄を空にする（「メモを保存する」で表示画面からも消える）
+document.querySelectorAll("#memoForm .clearBtn").forEach((b) => b.addEventListener("click", () => {
+  const slot = b.dataset.slot, ta = $(`${slot}Text`);
+  if (ta.value && !confirm("この欄のメモを消します（「メモを保存する」を押すまで表示画面は変わりません）。よろしいですか？")) return;
+  ta.value = ""; memoCount(slot); memoDirty = true;
+  $("memoFileMsg").textContent = "内容を消しました。「メモを保存する」を押すと表示画面に反映されます。";
+}));
+
+// 「テキストファイルから読み込む」：このPCのファイルの内容をメモの欄にコピーする（ブラウザの中で読むだけ。送信は保存のときだけ）
+const MEMO_MAX = 1000, FILE_MAX = 256 * 1024;
+function decodeText(buf) {
+  // UTF-8（BOM 付きを含む）として読み、だめなら Shift_JIS として読む
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^\uFEFF/, ""); }
+  catch (_) { return new TextDecoder("shift_jis").decode(buf); }
+}
+async function loadMemoFile(slot, file) {
+  if (!file) return;
+  const name = { left: "左上", center: "画面中央", right: "右上" }[slot];
+  if (file.size > FILE_MAX) { $("memoFileMsg").textContent = `「${file.name}」は大きすぎます（256KBまで）。`; return; }
+  let text = decodeText(await file.arrayBuffer()).replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  const ta = $(`${slot}Text`);
+  if (ta.value && !confirm(`${name}のメモを「${file.name}」の内容に置き換えます。よろしいですか？`)) return;
+  let note = "";
+  if (text.length > MEMO_MAX) { text = text.slice(0, MEMO_MAX); note = `（1000文字を超えた分は切り捨てました）`; }
+  ta.value = text; memoCount(slot); memoDirty = true;
+  $(`${slot}Visible`).checked = true;
+  $("memoFileMsg").textContent = `${name}に「${file.name}」を読み込みました${note}。「メモを保存する」を押すと表示画面に反映されます。`;
+}
+document.querySelectorAll("#memoForm .fileBtn").forEach((b) => b.addEventListener("click", async () => {
+  const slot = b.dataset.slot;
+  // 対応ブラウザ（Chrome / Edge）では「ドキュメント」フォルダを最初に開く
+  if ("showOpenFilePicker" in window) {
+    try {
+      const [h] = await window.showOpenFilePicker({ startIn: "documents", multiple: false,
+        types: [{ description: "テキストファイル", accept: { "text/plain": [".txt", ".text", ".md", ".csv"] } }] });
+      await loadMemoFile(slot, await h.getFile());
+    } catch (e) { if (e.name !== "AbortError") document.querySelector(`.fileIn[data-slot="${slot}"]`).click(); }
+  } else document.querySelector(`.fileIn[data-slot="${slot}"]`).click();
+}));
+document.querySelectorAll("#memoForm .fileIn").forEach((inp) => inp.addEventListener("change", async () => {
+  await loadMemoFile(inp.dataset.slot, inp.files[0]); inp.value = "";
+}));
+
 $("memoForm").addEventListener("submit", (e) => {
   // メモだけを保存する。ほかの設定に保存前の変更があるときは確かめる（ページが読み込み直されて消えるため）
   if (dirty && !confirm("保存していないほかの設定の変更は消えます。メモを保存しますか？")) e.preventDefault();

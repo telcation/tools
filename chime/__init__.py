@@ -4,7 +4,7 @@
   /tools/chime/              教室のPCで全画面表示するチャイム画面（パスワードなし。個人情報は含まない）
   /tools/chime/media/<名前>  アップロードした素材（チャイム音・画像・BGM）
   /tools/chime/news.json     休憩中のニュース（表示画面が休憩のたびに取りに来る）
-  /tools/chime/memo.json     表示画面の「メモ」（表示画面が30秒ごとに取りに来る）
+  /tools/chime/memo.json     表示画面の「メモ」（左上・画面中央・右上。表示画面が30秒ごとに取りに来る）
   /tools/chime/agent.json    今日から数日分のチャイム時刻（教室PCの常駐プログラム chime_agent.py が取りに来る）
   /tools/chime/agent/<名前>  常駐プログラムのダウンロード（chime_agent.zip＝Python 同梱・chime_agent.py・start_chime_agent.bat）
   /tools/chime/admin         チャイムの設定（講師用・パスワード付き）
@@ -20,7 +20,7 @@ from flask import (Blueprint, Response, abort, jsonify, redirect, render_templat
 
 import core
 from .store import Store
-from .memo import Memo, POSITIONS as MEMO_POSITIONS
+from .memo import Memo, SLOTS as MEMO_SLOTS
 from .news import News
 from .today import Today
 from .schedule import chimes_ahead
@@ -197,8 +197,8 @@ def render_admin(message="", status=200, memo_draft=None):
                            today=today, today_json=core.to_page_json(today),
                            news=news, news_json=core.to_page_json(news),
                            agents=agent_seen_list(),
-                           memo={**MEMO.load(), **(memo_draft or {})}, memo_json=core.to_page_json(MEMO.load()),
-                           memo_positions=MEMO_POSITIONS,
+                           memo=memo_draft or MEMO.load(), memo_json=core.to_page_json(MEMO.load()),
+                           memo_slots=MEMO_SLOTS,
                            cfg_news=STORE.load()["news"]), status
 
 
@@ -225,20 +225,22 @@ def admin_save():
 
 @bp.route("/admin/memo", methods=["POST"])
 def admin_memo_save():
-    """メモだけを保存する（ほかの設定とは別。表示画面には30秒以内に反映）"""
+    """3つのメモ（左上・画面中央・右上）をまとめて保存する（ほかの設定とは別。表示画面には30秒以内に反映）"""
     core.require_admin_post()
     form = request.form.to_dict()
-    if request.form.get("clear"):
-        form["text"] = ""
     try:
         m = MEMO.save(form)
     except ValueError as e:
-        # 入力した内容を消さずに表示し直す
-        return render_admin(f"メモを保存できませんでした：{e}", 400,
-                            memo_draft={k: form.get(k, "") for k in ("text", "size", "position", "color", "bg")})
-    if not m["text"]:
-        return back(f"{m['updated']} にメモを消しました（表示画面のメモは30秒以内に消えます）")
-    return back(f"{m['updated']} にメモを保存しました（表示画面には30秒以内に反映されます）")
+        # 入力した内容を消さずに表示し直す（保存はしていない）
+        draft = {"memos": {}, "updated": MEMO.load().get("updated")}
+        for slot in MEMO_SLOTS:
+            g = lambda k, d="": form.get(f"{slot}_{k}", d)
+            draft["memos"][slot] = {"text": g("text"), "visible": bool(g("visible")), "size": g("size", "32"),
+                                    "color": g("color", "#000000"), "bg": g("bg", "#fff59d")}
+        return render_admin(f"メモを保存できませんでした：{e}", 400, memo_draft=draft)
+    shown = [MEMO_SLOTS[k] for k, v in m["memos"].items() if v["visible"] and v["text"]]
+    what = "表示中：" + "・".join(shown) if shown else "表示するメモはありません"
+    return back(f"{m['updated']} にメモを保存しました（{what}。表示画面には30秒以内に反映されます）")
 
 
 @bp.route("/admin/upload", methods=["POST"])

@@ -58,13 +58,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;
 .newsMeta{font-size:.62em;color:#555;white-space:nowrap}
 .hasNews #center{top:30%}
 
-/* メモ（付せんのような欄。四隅のどこかに表示。時計＝上の中央、下の帯・ボタン＝下の端を避ける） */
-.memo{position:absolute;z-index:6;width:max-content;max-width:min(32vw,640px);max-height:42vh;overflow:hidden;
+/* メモ（付せんのような欄。左上・画面中央・右上の3か所。時計＝上の中央、「今日は何の日？」「ニュース」＝下半分を避ける） */
+.memo{position:absolute;z-index:6;width:max-content;overflow:hidden;
   padding:.45em .7em .55em;border-radius:10px;box-shadow:0 3px 14px rgba(0,0,0,.3);line-height:1.4;
   border-top:.35em solid rgba(0,0,0,.18)}
-.memo-top-right{top:12px;right:14px}
-.memo-top-left{top:12px;left:14px}
-.memo-bottom-right{bottom:56px;right:14px}
-.memo-bottom-left{bottom:56px;left:14px}
-.memoHead{font-size:.55em;font-weight:700;opacity:.7;letter-spacing:.1em;margin-bottom:.15em}
+.memo-left{top:12px;left:14px;max-width:min(30vw,600px);max-height:42vh}
+.memo-right{top:12px;right:14px;max-width:min(30vw,600px);max-height:42vh}
+/* 中央：時計の下から、下半分の欄（上端から55%）の手前まで */
+.memo-center{top:31vh;left:50%;transform:translateX(-50%);max-width:min(80vw,1400px);max-height:22vh;text-align:center}
+.memoHead{font-size:.55em;font-weight:700;opacity:.7;letter-spacing:.1em;margin-bottom:.15em;text-align:left}
 .memoText{white-space:pre-wrap;overflow-wrap:anywhere;font-weight:700}

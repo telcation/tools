@@ -7,12 +7,12 @@
  *  ・「チャイム音は常駐プログラムで鳴らす」設定のときは、チャイム音は教室PCの chime_agent.py に任せ、
  *    この画面では表示の切り替えとBGMだけを行う（ブラウザの省電力機能や自動再生の制限で鳴らないことを防ぐ）
  *  ・休憩中のニュースは、休憩の時刻になるたびにサーバーから新しい内容を取り直す
- *  ・「メモ」は講師用のチャイム設定で書き換えられ、30秒ごとにサーバーから取り直す（教室PCの操作は不要）
+ *  ・「メモ」（左上・画面中央・右上）は講師用のチャイム設定で書き換えられ、30秒ごとにサーバーから取り直す（教室PCの操作は不要）
  * 日程・設定はページに埋め込まれている。日付が変わったら、サーバーにつながることを確かめてから読み込み直す。
  */
 import { isTrainingDay, defaultSchedule, infoFor, todayIso, mediaUrl, readJson,
   applyStage, showPicture as drawPicture, showCenter as drawCenter, showSlots as drawSlots, showToday as drawToday,
-  showNews as drawNews, isNewsTime, showMemo } from "./chime_common.js";
+  showNews as drawNews, isNewsTime, showMemos, layoutCenter } from "./chime_common.js";
 
 const $ = (id) => document.getElementById(id);
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
@@ -42,7 +42,9 @@ let chimeAudio = null;
 // ---------------- 見た目 ----------------
 applyStage({ stage: $("stage"), clock: $("clock"), next: $("next"), status: $("status") }, style);
 const showPicture = (name) => drawPicture($("picture"), name, style);
-const showCenter = (text, color, size) => drawCenter($("center"), text, color, size);
+const placeCenter = () => layoutCenter($("stage"), $("center"), $("clock"), $("memoCenter"));
+const showCenter = (text, color, size) => { drawCenter($("center"), text, color, size); placeCenter(); };
+window.addEventListener("resize", () => placeCenter());
 const todayInfo = readJson("todayData", null);
 let newsInfo = readJson("newsData", null);
 // 「休憩」など、設定の語を含む表示のときだけニュースを出す（それ以外の画面では消す）
@@ -172,14 +174,16 @@ async function fire(e) {
 // ---------------- メモ ----------------
 const MEMO_POLL_MS = 30000;
 let memoInfo = readJson("memoData", null);
-showMemo($("memo"), memoInfo);
+const memoEls = { left: $("memoLeft"), center: $("memoCenter"), right: $("memoRight") };
+const drawMemos = () => { showMemos(memoEls, memoInfo, $("stage")); placeCenter(); };
+drawMemos();
 // 30秒ごとに取り直し、変わっていたら表示し直す（つながらないときは今の表示のまま）
 function refreshMemo() {
   fetch(new URL("memo.json", location.href), { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((m) => {
       if (!m || typeof m !== "object") return;
-      if (JSON.stringify(m) !== JSON.stringify(memoInfo)) { memoInfo = m; showMemo($("memo"), memoInfo); }
+      if (JSON.stringify(m) !== JSON.stringify(memoInfo)) { memoInfo = m; drawMemos(); }
     })
     .catch(() => {});
 }
@@ -284,6 +288,9 @@ lastMinute = hhmmNow(); // 開いた分のチャイムは鳴らさない（表�
 returnToSchedule();
 statusText();
 tick(); setInterval(tick, 500);
+// 時計に時刻が入ってから・文字の形（Web フォント）が読み込まれてから、中央の文字の位置を決め直す
+placeCenter();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { placeCenter(); drawMemos(); });
 wake();
 
 // 起動用ファイル（start_chime.bat）から開いたときなど、クリックなしで音を鳴らせるブラウザでは自動で開始する

@@ -39,26 +39,37 @@
 
   <section class="step" id="memoBox">
     <h2><span class="n">1</span>メモ（チャイム表示画面に表示）</h2>
-    <p class="hint">ここに書いた内容が、チャイム表示画面の隅に付せんのように表示されます（例：「14時から避難訓練」「課題の提出は金曜まで」）。
-      「メモを保存する」を押すと、教室のPCを操作しなくても<strong>30秒以内</strong>に表示が変わります。空にすると表示されません。
-      ほかの設定とは別に保存されます。</p>
+    <p class="hint">チャイム表示画面の<strong>左上・画面中央・右上</strong>の3か所に、付せんのようなメモを表示できます（例：「14時から避難訓練」「課題の提出は金曜まで」）。
+      3か所に同時に表示でき、それぞれ「表示する」で表示・非表示を切り替えられます。
+      「メモを保存する」を押すと、教室のPCを操作しなくても<strong>30秒以内</strong>に表示が変わります。ほかの設定とは別に保存されます。<br>
+      「テキストファイルから読み込む」で、このPCのフォルダにあるテキストファイル（.txt など。UTF-8・Shift_JIS）の内容をメモの欄にコピーできます（保存するまで表示画面は変わりません）。</p>
     <form method="post" action="{{ url_for('chime.admin_memo_save') }}" id="memoForm">
-      <label for="memoText">メモ（1000文字まで・改行できます）</label>
-      <textarea id="memoText" name="text" maxlength="1000" rows="5">{{ memo.text }}</textarea>
-      <div class="counter"><span id="memoCount">0</span> / 1000 文字{% if memo.updated %}　（最後に保存：{{ memo.updated }}）{% endif %}</div>
-      <div class="grid4">
-        <div><label for="memoPos">表示する場所</label>
-          <select id="memoPos" name="position">
-            {% for k, v in memo_positions.items() %}<option value="{{ k }}"{% if memo.position == k %} selected{% endif %}>{{ v }}</option>{% endfor %}
-          </select></div>
-        <div><label for="memoSize">文字の大きさ（px）</label><input type="number" id="memoSize" name="size" min="12" max="120" value="{{ memo.size }}"></div>
-        <div><label for="memoColor">文字の色</label><input type="color" id="memoColor" name="color" value="{{ memo.color }}"></div>
-        <div><label for="memoBg">背景の色</label><input type="color" id="memoBg" name="bg" value="{{ memo.bg }}"></div>
+      <div class="memoCards">
+      {% for slot, name in memo_slots.items() %}{% set m = memo.memos[slot] %}
+        <fieldset class="memoCard" data-slot="{{ slot }}">
+          <legend>{{ name }}</legend>
+          <label class="chk"><input type="checkbox" name="{{ slot }}_visible" value="1" id="{{ slot }}Visible"{% if m.visible %} checked{% endif %}>表示する</label>
+          <label for="{{ slot }}Text">メモ（1000文字まで・改行できます）</label>
+          <textarea id="{{ slot }}Text" name="{{ slot }}_text" maxlength="1000" rows="5" data-slot="{{ slot }}">{{ m.text }}</textarea>
+          <div class="counter"><span id="{{ slot }}Count">0</span> / 1000 文字</div>
+          <div class="row gap-y">
+            <button type="button" class="fixed fileBtn" data-slot="{{ slot }}">テキストファイルから読み込む</button>
+            <button type="button" class="fixed clearBtn" data-slot="{{ slot }}">内容を消す</button>
+            <input type="file" class="fileIn" data-slot="{{ slot }}" accept=".txt,.text,.md,.csv,text/plain" hidden>
+          </div>
+          <div class="grid3">
+            <div><label for="{{ slot }}Size">文字の大きさ（px）</label><input type="number" id="{{ slot }}Size" name="{{ slot }}_size" min="12" max="160" value="{{ m.size }}"></div>
+            <div><label for="{{ slot }}Color">文字の色</label><input type="color" id="{{ slot }}Color" name="{{ slot }}_color" value="{{ m.color }}"></div>
+            <div><label for="{{ slot }}Bg">背景の色</label><input type="color" id="{{ slot }}Bg" name="{{ slot }}_bg" value="{{ m.bg }}"></div>
+          </div>
+        </fieldset>
+      {% endfor %}
       </div>
-      <p class="hint">収まらないときは、表示画面で文字が自動で小さくなります。下の「チャイム時刻」の「テスト実行」でも見え方を確かめられます（保存前の内容で表示）。</p>
+      <p class="hint">収まらないときは、表示画面で文字が自動で小さくなります。画面中央のメモを表示している間は、中央の大きな文字（「1限目」など）が少し上に移ります。
+        下の「チャイム時刻」の「テスト実行」でも、保存前の内容で見え方を確かめられます。{% if memo.updated %}（最後に保存：{{ memo.updated }}）{% endif %}</p>
       <div class="row gap-y">
         <button type="submit" class="primary fixed">メモを保存する</button>
-        <button type="submit" name="clear" value="1" class="danger fixed" id="memoClear">メモを消す</button>
+        <span class="hint" id="memoFileMsg" role="status"></span>
       </div>
     </form>
   </section>
@@ -314,7 +325,9 @@
     <div id="tsBtm" class="tsSlot" hidden></div>
     <div id="tsToday" class="today" hidden></div>
     <div id="tsNews" class="today" hidden></div>
-    <div id="tsMemo" class="memo" hidden><div class="memoHead">メモ</div><div class="memoText"></div></div>
+    <div id="tsMemoLeft" class="memo" hidden><div class="memoHead">メモ</div><div class="memoText"></div></div>
+    <div id="tsMemoCenter" class="memo" hidden><div class="memoHead">メモ</div><div class="memoText"></div></div>
+    <div id="tsMemoRight" class="memo" hidden><div class="memoHead">メモ</div><div class="memoText"></div></div>
     <div id="tsClock" class="tsClock"><div id="tsDate"></div><div id="tsTime"></div><div id="tsNext"></div></div>
     <div class="tsBar"><span id="tsLabel"></span>
       <span class="tsBtns"><span id="tsHint"></span>

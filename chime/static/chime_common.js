@@ -102,6 +102,7 @@ export function showCenter(el, text, color, size) {
   el.textContent = text;
   el.style.color = color || "#ffffff";
   el.style.fontSize = `${size || 120}px`;
+  el.dataset.size = String(size || 120);  // 中央のメモに合わせて縮めたあと、元の大きさに戻すため
   el.hidden = false;
 }
 
@@ -218,19 +219,27 @@ function fitPanel(el, base) {
   }
 }
 
-// ---------------- メモ（講師用のチャイム設定で自由に書き換える。表示画面は30秒ごとに取り直す） ----------------
-// 文字だけを表示する（textContent。HTML は使わない）。空のときは出さない。
-// 四隅のどこかに置き、収まらないときは文字を小さくする（設定の大きさの40%まで）
-export function showMemo(el, memo) {
-  const text = (memo && memo.text || "").trim();
+// ---------------- メモ（左上・画面中央・右上の3か所。講師用のチャイム設定で書き換える） ----------------
+// 文字だけを表示する（textContent。HTML は使わない）。「表示する」がオフ、または空のときは出さない。
+// 収まらないときは文字を小さくする（設定の大きさの40%まで）。
+// 中央のメモを出すときは、中央の大きな文字（「1限目」など）を上に寄せて重ならないようにする
+export const MEMO_SLOTS = ["left", "center", "right"];
+
+export function showMemos(els, data, stage) {
+  const memos = (data && data.memos) || {};
+  MEMO_SLOTS.forEach((slot) => { if (els[slot]) showMemo(els[slot], memos[slot], slot); });
+  if (stage) stage.classList.toggle("hasCenterMemo", !!(els.center && !els.center.hidden));
+}
+
+export function showMemo(el, memo, slot) {
+  const text = (memo && memo.visible !== false && memo.text || "").trim();
   el.hidden = !text;
   if (!text) return;
-  const pos = ["top-right", "top-left", "bottom-right", "bottom-left"].includes(memo.position) ? memo.position : "top-right";
-  el.className = `memo memo-${pos}`;
+  el.className = `memo memo-${slot}`;
   el.style.color = memo.color || "#000000";
   el.style.background = memo.bg || "#fff59d";
   el.querySelector(".memoText").textContent = text;
-  fitMemo(el, memo.size || 32);
+  fitMemo(el, Number(memo.size) || 32);
   if (!el.dataset.fitBound) {
     el.dataset.fitBound = "1";
     window.addEventListener("resize", () => { if (!el.hidden && el.__base) fitMemo(el, el.__base); });
@@ -246,4 +255,20 @@ function fitMemo(el, base) {
     size -= 1;
     el.style.fontSize = `${size}px`;
   }
+}
+
+// 中央のメモを表示しているとき、中央の大きな文字（「1限目」など）を、時計の下端と中央のメモの上端の間に置く。
+// 入りきらないときは文字を小さくする（画面の大きさが違っても重ならないように、実際の位置を測って決める）
+export function layoutCenter(stage, center, clock, memoCenter) {
+  center.style.removeProperty("top");
+  if (center.dataset.size) center.style.fontSize = `${center.dataset.size}px`;
+  if (!stage.classList.contains("hasCenterMemo") || center.hidden || !memoCenter || memoCenter.hidden) return;
+  const top = clock.getBoundingClientRect().bottom + 8;
+  const bottom = memoCenter.getBoundingClientRect().top - 8;
+  let size = parseFloat(center.style.fontSize) || 120;
+  while (center.offsetHeight > bottom - top && size > 16) {
+    size = Math.max(16, size * 0.92);
+    center.style.fontSize = `${size}px`;
+  }
+  center.style.top = `${Math.round((top + bottom) / 2)}px`;
 }
