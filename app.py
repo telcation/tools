@@ -17,10 +17,12 @@ tools（授業用ツール集）
     （受講者用・名前ピッカーの画面は Content-Security-Policy で通信を禁止しています。
       チャイム表示画面は個人情報を扱わないため、同じサーバーへの通信（休憩中のニュースの更新など）だけ許可しています）
 """
+import hashlib
 import json
 import mimetypes
 import secrets
 import time
+from pathlib import Path
 
 from flask import Flask, Response, redirect, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -39,8 +41,20 @@ app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024  # チャイムの素材の�
 # nginx が付ける X-Forwarded-Prefix: /tools を読み取り、url_for() が /tools/... のURLを作るようにする
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
-# CSS / JS 更新時にブラウザのキャッシュを確実に切り替えるための番号
-app.jinja_env.globals["v"] = str(int(time.time()))
+# CSS / JS 更新時にブラウザのキャッシュを確実に切り替えるための番号。
+# プログラムの中身から作るので、gunicorn のどのワーカーでも同じ番号になり、更新したときだけ変わる
+def code_version():
+    base = Path(__file__).resolve().parent
+    skip = {"venv", ".venv", ".git", "__pycache__", "node_modules"}
+    h = hashlib.md5()
+    for p in sorted(base.rglob("*")):
+        if p.is_file() and p.suffix in {".py", ".js", ".mjs", ".css", ".html"} and not skip & set(p.relative_to(base).parts):
+            h.update(str(p.relative_to(base)).encode())
+            h.update(p.read_bytes())
+    return h.hexdigest()[:12]
+
+
+app.jinja_env.globals["v"] = code_version()
 
 app.register_blueprint(nisshi_bp, url_prefix="/nisshi")
 app.register_blueprint(chime_bp, url_prefix="/chime")
@@ -73,6 +87,10 @@ def add_security_headers(response):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if is_admin:
         response.headers["Cache-Control"] = "no-store"
+    elif request.path.endswith((".js", ".mjs", ".css")):
+        # JS から読み込む部品（chime_common.js など）は ?v= を付けられないため、
+        # 毎回サーバーに「変わっていないか」を確かめさせる（変わっていなければ 304 で中身は送らない）
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 

@@ -174,6 +174,7 @@ async function fire(e) {
 // ---------------- メモ ----------------
 const MEMO_POLL_MS = 30000;
 let memoInfo = readJson("memoData", null);
+const pageVersion = memoInfo && memoInfo.app_v;  // このページを開いたときのプログラムの版
 const memoEls = { left: $("memoLeft"), center: $("memoCenter"), right: $("memoRight") };
 const drawMemos = () => { showMemos(memoEls, memoInfo, $("stage")); placeCenter(); };
 drawMemos();
@@ -183,6 +184,8 @@ function refreshMemo() {
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((m) => {
       if (!m || typeof m !== "object") return;
+      // サーバーのプログラムが更新されていたら、開いたままの表示画面を新しい版で読み込み直す
+      if (pageVersion && m.app_v && m.app_v !== pageVersion) { reloadWhenReachable(); return; }
       if (JSON.stringify(m) !== JSON.stringify(memoInfo)) { memoInfo = m; drawMemos(); }
     })
     .catch(() => {});

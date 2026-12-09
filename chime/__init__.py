@@ -15,7 +15,7 @@ import threading
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from flask import (Blueprint, Response, abort, jsonify, redirect, render_template, request, send_file,
+from flask import (Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request, send_file,
                    send_from_directory, url_for)
 
 import core
@@ -94,13 +94,18 @@ def index():
     return render_template("chime/chime.html", plan_json=core.plan_json_for_page(),
                            chime_json=core.to_page_json(STORE.load()), today_json=core.to_page_json(today_data()),
                            news_json=core.to_page_json(news_data()),
-                           memo_json=core.to_page_json(MEMO.load()))
+                           memo_json=core.to_page_json(memo_for_display()))
+
+
+def memo_for_display():
+    """表示画面に渡すメモ。プログラムの版（app_v）も付け、更新後に開いたままの表示画面を読み込み直させる"""
+    return dict(MEMO.load(), app_v=current_app.jinja_env.globals.get("v", ""))
 
 
 @bp.route("/memo.json")
 def memo_json():
     """表示画面の「メモ」（表示画面が30秒ごとに取りに来る。講師用画面で保存するとすぐ変わる）"""
-    return jsonify(MEMO.load()), 200, {"Cache-Control": "no-store"}
+    return jsonify(memo_for_display()), 200, {"Cache-Control": "no-store"}
 
 
 @bp.route("/news.json")
