@@ -176,7 +176,27 @@ const MEMO_POLL_MS = 30000;
 let memoInfo = readJson("memoData", null);
 const pageVersion = memoInfo && memoInfo.app_v;  // このページを開いたときのプログラムの版
 const memoEls = { left: $("memoLeft"), center: $("memoCenter"), right: $("memoRight") };
-const drawMemos = () => { showMemos(memoEls, memoInfo, $("stage")); placeCenter(); };
+// このPCだけで隠したメモ（ブラウザに保存。{ left: "隠したときのメモの文字", ... }）。
+// メモの文字が書き換えられたら、隠したことは忘れてまた表示する（新しいお知らせを見落とさないため）
+const MEMO_LOCAL_KEY = "chime.memoHiddenHere";
+const MEMO_NAMES = { left: "左上", center: "画面中央", right: "右上" };
+function loadMemoHidden() {
+  try { const o = JSON.parse(localStorage.getItem(MEMO_LOCAL_KEY) || "{}"); return o && typeof o === "object" ? o : {}; }
+  catch { return {}; }
+}
+let memoHidden = loadMemoHidden();
+function saveMemoHidden() {
+  try { localStorage.setItem(MEMO_LOCAL_KEY, JSON.stringify(memoHidden)); } catch { /* 保存できなくても、開いている間は効く */ }
+}
+const memoText = (slot) => (((memoInfo && memoInfo.memos) || {})[slot] || {}).text || "";
+const shownByAdmin = (slot) => { const m = ((memoInfo && memoInfo.memos) || {})[slot]; return !!(m && m.visible !== false && (m.text || "").trim()); };
+const hiddenHere = (slot) => typeof memoHidden[slot] === "string" && memoHidden[slot] === memoText(slot);
+function memoForThisPc() {
+  const memos = {};
+  for (const [slot, m] of Object.entries((memoInfo && memoInfo.memos) || {})) memos[slot] = hiddenHere(slot) ? { ...m, visible: false } : m;
+  return { ...(memoInfo || {}), memos };
+}
+const drawMemos = () => { showMemos(memoEls, memoForThisPc(), $("stage")); placeCenter(); };
 drawMemos();
 // 30秒ごとに取り直し、変わっていたら表示し直す（つながらないときは今の表示のまま）
 function refreshMemo() {
@@ -274,6 +294,39 @@ if (agentSound) {
   document.addEventListener("click", startAudio, { once: true });
 }
 $("btnManual").addEventListener("click", openManual);
+
+// ---------------- このPCだけのメモの表示／非表示 ----------------
+function fillMemoDlg() {
+  const list = $("memoDlgList");
+  list.replaceChildren();
+  for (const slot of ["left", "center", "right"]) {
+    const row = document.createElement("label");
+    const box = document.createElement("input");
+    const name = document.createElement("span");
+    const peek = document.createElement("span");
+    box.type = "checkbox";
+    name.className = "name"; name.textContent = MEMO_NAMES[slot];
+    peek.className = "peek";
+    row.className = "memoRow";
+    if (!shownByAdmin(slot)) {
+      // 管理画面で非表示・メモが空のときは、このPCからは表示できない
+      row.classList.add("off"); box.disabled = true; box.checked = false;
+      peek.textContent = (memoText(slot).trim() ? "管理画面で非表示になっています" : "メモがありません");
+    } else {
+      box.checked = !hiddenHere(slot);
+      peek.textContent = memoText(slot).replace(/\s+/g, " ").trim();
+      box.addEventListener("change", () => {
+        if (box.checked) delete memoHidden[slot]; else memoHidden[slot] = memoText(slot);
+        saveMemoHidden(); drawMemos();
+      });
+    }
+    row.append(box, name, peek);
+    list.append(row);
+  }
+}
+$("btnMemo").addEventListener("click", () => { fillMemoDlg(); $("memoDlg").showModal(); });
+$("btnMemoAll").addEventListener("click", () => { memoHidden = {}; saveMemoHidden(); drawMemos(); fillMemoDlg(); });
+$("btnMemoClose").addEventListener("click", () => $("memoDlg").close());
 $("btnBack").addEventListener("click", () => { $("manual").close(); returnToSchedule(); });
 $("btnClose").addEventListener("click", () => $("manual").close());
 $("btnFull").addEventListener("click", () => {

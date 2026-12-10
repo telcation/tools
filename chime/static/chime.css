@@ -38,6 +38,20 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;
 #manualList button:hover{background:#3a414c}
 .dlgBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 #btnBack{background:#1c3f94}
+/* このPCだけのメモの表示／非表示 */
+#memoDlg{border:0;border-radius:10px;background:#1d2128;color:#fff;width:min(640px,92vw);max-height:86vh;padding:20px 24px}
+#memoDlg::backdrop{background:rgba(0,0,0,.6)}
+#memoDlg h2{margin:0 0 4px}
+#memoDlg .hint{margin:0 0 12px;color:#aab2bf;line-height:1.6}
+#memoDlg button{font:inherit;font-size:16px;padding:8px 14px;border:0;border-radius:6px;background:#333;color:#fff;cursor:pointer}
+#memoDlg button:focus-visible{outline:3px solid #8fb0ff;outline-offset:2px}
+#btnMemoAll{background:#1c3f94}
+.memoRow{display:flex;align-items:center;gap:12px;padding:10px 12px;margin:6px 0;background:#2a2f38;border-radius:6px;font-size:20px;cursor:pointer}
+.memoRow input{width:24px;height:24px;flex:none;cursor:pointer}
+.memoRow .name{font-weight:700;flex:none;min-width:5em}
+.memoRow .peek{color:#cfd5de;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.memoRow.off{opacity:.55;cursor:default}
+.memoRow.off input{cursor:default}
 @media (prefers-reduced-motion:reduce){#controls{transition:none}}
 
 /* 準備中画面の「今日は何の日？」 */

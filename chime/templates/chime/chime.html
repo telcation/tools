@@ -43,6 +43,7 @@
 
   <div id="status"></div>
   <div id="controls">
+    <button type="button" id="btnMemo">メモ</button>
     <button type="button" id="btnManual">手動切替</button>
     <button type="button" id="btnFull" title="タスクバーも隠れます。タスクバーを残したいときは start_chime.bat から開いてください">全画面</button>
   </div>
@@ -64,6 +65,17 @@
   <div class="dlgBtns">
     <button type="button" id="btnBack">スケジュールに戻る</button>
     <button type="button" id="btnClose">閉じる</button>
+  </div>
+</dialog>
+
+<dialog id="memoDlg">
+  <h2>メモの表示（このPCだけ）</h2>
+  <p class="hint">ここでの切り替えは、このPCの表示だけに効きます（ほかの教室のPCや管理画面の設定は変わりません）。<br>
+     隠したメモも、管理画面でメモの内容が書き換えられると、また表示されます。</p>
+  <div id="memoDlgList"></div>
+  <div class="dlgBtns">
+    <button type="button" id="btnMemoAll">すべて表示する</button>
+    <button type="button" id="btnMemoClose">閉じる</button>
   </div>
 </dialog>
 </body>
