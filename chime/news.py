@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import threading
+import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -95,17 +96,78 @@ def parse_feed(xml_bytes, feed_url=""):
     return [i for i in items if i["title"]]
 
 
+# ---------------- 同じニュースの重複を除く ----------------
+# 同じ発表を複数の媒体が書くと、見出しが少しずつ違う記事が並ぶ（「Java 25 正式リリース」
+# 「JDK 25がリリース、LTS版…」「Oracle、Java 25を正式リリース」など）。次の考え方で「同じニュース」とみなし、
+# いちばん新しい1件だけを残す
+#  ・見出しの文字の並び（2文字ずつ）がよく重なる（媒体名・【速報】などは除いて比べる）
+#  ・または、話題の語（Java・Python など）とバージョンなどの数字が共通で、文字の並びもある程度重なる
+#  ただし、話題の語が違う（PyCharm と IntelliJ、Java と Python）、数字が食い違う（3.13 と 3.14）、
+#  片方だけベータ版・プレビューなどの記事は、似ていても別のニュースとして残す
+SIMILAR_JACCARD = 0.40   # 2つの見出し全体で、共通の2文字の並びが占める割合
+SIMILAR_CONTAIN = 0.60   # 短いほうの見出しの並びが、長いほうにどれだけ含まれるか
+SIMILAR_WITH_KEYS = 0.20  # 話題の語と数字が共通のときは、これだけ重なれば同じ
+# 同じ話題として扱う語のまとまり（例：「JDK 25」と「Java 25」は同じ話題）
+TOPIC_FAMILY = {"jdk": "java", "openjdk": "java", "jakarta ee": "java"}
+STAGE_WORDS = ["ベータ", "beta", "プレビュー", "preview", "アルファ", "alpha", "リリース候補", "rc", "早期アクセス", "ea版"]
+MEDIA_TAIL = re.compile(r"\s*(?:[|｜:：\-－—–]\s*[^|｜:：\-－—–]{1,25}|[（(【\[][^）)】\]]{1,25}[）)】\]])\s*$")
+
+
+def _norm_title(title):
+    t = unicodedata.normalize("NFKC", title).lower()
+    for _ in range(2):  # 「… | ITmedia」「…（Publickey）」など、末尾の媒体名を外す
+        cut = MEDIA_TAIL.sub("", t)
+        if len(cut) >= 10:
+            t = cut
+    return re.sub(r"^[【\[][^】\]]{1,15}[】\]]\s*", "", t)  # 先頭の【速報】【PR】など
+
+
+def _features(title, rx):
+    t = _norm_title(title)
+    topics = {TOPIC_FAMILY.get(m.group(0).lower(), m.group(0).lower()) for m in rx.finditer(t)} if rx else set()
+    # 話題の語（Python など）は別に比べるので、文字の並びからは外す（どの見出しにも入っていて、似ていると誤るため）
+    flat = re.sub(r"[\W_]+", "", rx.sub(" ", t) if rx else t)
+    stage = {w for w in STAGE_WORDS if (re.search(rf"(?<![a-z]){w}(?![a-z])", t) if w.isascii() else w in t)}
+    return {"grams": {flat[i:i + 2] for i in range(len(flat) - 1)} or {flat},
+            "topics": topics, "nums": set(re.findall(r"\d+(?:\.\d+)*", t)), "stage": bool(stage)}
+
+
+def same_news(a, b):
+    """_features の結果どうしを比べ、同じニュースなら True"""
+    if a["topics"] and b["topics"] and not a["topics"] & b["topics"]:
+        return False  # 話題が違う
+    if a["nums"] and b["nums"] and not a["nums"] & b["nums"]:
+        return False  # バージョンなどの数字が食い違う
+    if a["stage"] != b["stage"]:
+        return False  # 片方だけベータ版・プレビューなど
+    ga, gb = a["grams"], b["grams"]
+    common = len(ga & gb)
+    jac = common / len(ga | gb)
+    short = min(len(ga), len(gb))
+    if jac >= SIMILAR_JACCARD or (short >= 8 and common / short >= SIMILAR_CONTAIN):
+        return True
+    return bool(a["topics"] & b["topics"] and a["nums"] & b["nums"]) and jac >= SIMILAR_WITH_KEYS
+
+
+def dedupe(items, words=()):
+    """新しい順に並んだ items から、同じニュースの2件目以降を除く"""
+    rx = _words_re(words)
+    kept, out = [], []
+    for i in items:
+        f = _features(i["title"], rx)
+        if any(same_news(f, k) for k in kept):
+            continue
+        kept.append(f)
+        out.append(i)
+    return out
+
+
 def select(items, words, exclude=(), limit=KEEP):
     rx = _words_re(words)
     ng = [w.strip() for w in exclude if w.strip()]
-    seen, out = set(), []
-    for i in items:
-        key = re.sub(r"\W", "", i["title"]).lower()
-        if key in seen or (rx and not rx.search(i["title"])) or any(w in i["title"] for w in ng):
-            continue
-        seen.add(key)
-        out.append(i)
+    out = [i for i in items if not (rx and not rx.search(i["title"])) and not any(w in i["title"] for w in ng)]
     out.sort(key=lambda i: i["date"] or datetime(1970, 1, 1, tzinfo=timezone.utc), reverse=True)
+    out = dedupe(out, words)
     return [{"title": i["title"][:140], "source": i["source"][:40],
              "date": i["date"].astimezone().strftime("%Y-%m-%d") if i["date"] else "",
              "link": i["link"]} for i in out[:limit]]
@@ -131,7 +193,8 @@ class News:
 
     @staticmethod
     def _key(feeds, words, exclude):
-        return hashlib.sha1(json.dumps([feeds, words, exclude], ensure_ascii=False).encode()).hexdigest()[:12]
+        # 先頭の "dedupe1" は選び方の版。選び方を変えたら番号を上げると、保存済みのニュースを取り直す
+        return hashlib.sha1(json.dumps(["dedupe1", feeds, words, exclude], ensure_ascii=False).encode()).hexdigest()[:12]
 
     def cached(self):
         try:
@@ -172,4 +235,6 @@ class News:
             data = self.refresh(feeds, words, exclude)
         if data is None:
             data = {"items": [], "fetched": "", "errors": ["ニュースを取得できませんでした（1時間後にもう一度取得します）"]}
+        else:
+            data = dict(data, items=dedupe(data.get("items") or [], words))  # 以前に保存した内容にも重複除去を効かせる
         return data
