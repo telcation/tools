@@ -78,8 +78,10 @@ def csp(form_action, connect="'none'"):
 @app.after_request
 def add_security_headers(response):
     is_admin = core.is_admin_path(request.path)
-    # チャイム表示画面（個人情報なし）だけは、休憩中のニュースの更新などのため同じサーバーへの通信を許可する
-    connect = "'self'" if request.path == "/chime/" else "'none'"
+    # 同じサーバーへの通信（fetch）を許可するのは次の2つだけ
+    #  ・チャイム表示画面（個人情報なし）：メモ・休憩中のニュースの更新
+    #  ・チャイムの講師用画面：日程Excelの「テキスト」「ツール」の読み込み
+    connect = "'self'" if request.path in ("/chime/", "/chime/admin") else "'none'"
     response.headers["Content-Security-Policy"] = csp("'self'" if is_admin else "'none'", connect)
     response.headers["X-Content-Type-Options"] = "nosniff"
     # 講師用は送信元チェック（Origin）のため same-origin にする

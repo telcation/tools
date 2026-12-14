@@ -306,6 +306,13 @@
   <section class="step">
     <h2><span class="n">9</span>日ごとの上書き</h2>
     <p class="hint">特定の日だけ変えたいときに入力します。空欄の日は、科目ごとの設定（薄い文字）が表示されます。</p>
+    <div class="excelImport">
+      <button type="button" id="excelBtn" data-url="{{ url_for('chime.admin_excel_days') }}">日程Excel（日程予定.xlsx）から読み込む</button>
+      <input type="file" id="excelIn" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <span id="excelMsg" role="status"></span>
+      <p class="hint">「日程」シートの「月日」「テキスト」「ツール」の列だけを読み、下の表に入れます（ほかの列は読みません。ファイルはサーバーに残しません）。
+        内容を確かめてから、いちばん下の「保存する」を押してください。</p>
+    </div>
     <label class="chk"><input type="checkbox" id="showPast">過ぎた日も表示する</label>
     <div class="scroll"><table class="mx plan" id="dayTable"></table></div>
   </section>

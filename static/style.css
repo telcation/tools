@@ -213,3 +213,7 @@ ol.steps li{margin:8px 0}
 .memoCard{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0;min-width:0}
 .memoCard legend{font-weight:700;padding:0 6px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px}
+/* チャイム：日程Excelから日ごとの上書きへ読み込む */
+.excelImport{margin:8px 0 10px}
+.excelImport #excelMsg{margin-left:10px;font-weight:700}
+.excelImport .hint{margin:6px 0 0}

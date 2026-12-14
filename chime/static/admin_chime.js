@@ -151,6 +151,46 @@ $("dayTable").addEventListener("input", (ev) => {
 });
 $("showPast").addEventListener("change", renderDays);
 
+// 日程Excel（デスクトップ版の日程予定.xlsx）の「テキスト」「ツール」を、日ごとの上書きに入れる（保存は「保存する」で）
+$("excelBtn").addEventListener("click", () => $("excelIn").click());
+$("excelIn").addEventListener("change", async () => {
+  const file = $("excelIn").files[0];
+  $("excelIn").value = "";
+  if (!file) return;
+  const msg = $("excelMsg");
+  msg.textContent = "読み込み中…";
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch($("excelBtn").dataset.url || "admin/excel_days", { method: "POST", body: fd, credentials: "same-origin" });
+    const r = await res.json().catch(() => ({ error: `読み込めませんでした（${res.status}）` }));
+    if (!res.ok || r.error) throw new Error(r.error || `読み込めませんでした（${res.status}）`);
+    const got = Object.entries(r.days || {});
+    const ti = todayIso();
+    const planIso = new Set(days.map((d) => d.iso));
+    const inPlan = got.filter(([iso]) => planIso.has(iso));
+    const changed = inPlan.filter(([iso, v]) => {
+      const o = dayOver[iso] || {};
+      return (o.text || "") !== v.text || (o.tool || "") !== v.tool;
+    });
+    if (!inPlan.length) {
+      msg.textContent = `「${file.name}」：${got.length}日分を読みましたが、登録済みの日別計画表の日付と重なる日がありません。`;
+      return;
+    }
+    const today = got.find(([iso]) => iso === ti);
+    if (!confirm(`「${file.name}」から ${inPlan.length}日分（${label(inPlan[0][0])}〜${label(inPlan[inPlan.length - 1][0])}）の「テキスト」「ツール」を日ごとの上書きに入れます。` +
+      `\n（今の内容と違う日：${changed.length}日。すでに入力がある日は置き換えます）` +
+      (today ? `\n\n今日：テキスト「${today[1].text}」　ツール「${today[1].tool}」` : ""))) { msg.textContent = ""; return; }
+    for (const [iso, v] of inPlan) dayOver[iso] = { text: v.text, tool: v.tool };
+    setDirty(); renderDays();
+    const skipped = got.length - inPlan.length;
+    msg.textContent = `${inPlan.length}日分を入れました（変わった日：${changed.length}日` +
+      (skipped ? `、日別計画表にない日 ${skipped}日は入れていません` : "") + "）。確かめてから「保存する」を押してください。";
+  } catch (e) {
+    msg.textContent = String(e.message || e);
+  }
+});
+
 // ---------- 6. 手動切替 ----------
 function renderDisp() {
   $("dispTable").innerHTML = `<thead><tr><th>名前</th><th>表示文字</th><th>文字色</th><th>大きさ</th><th>画像</th><th></th></tr></thead><tbody>` +

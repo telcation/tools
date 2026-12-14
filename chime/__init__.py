@@ -20,6 +20,7 @@ from flask import (Blueprint, Response, abort, current_app, jsonify, redirect, r
 
 import core
 from .store import Store
+from .excel_days import read_days as read_excel_days
 from .memo import Memo, SLOTS as MEMO_SLOTS
 from .news import News
 from .today import Today
@@ -261,6 +262,21 @@ def admin_upload():
             errors.append(str(e))
     msg = "　".join(([("アップロードしました：" + "、".join(names))] if names else []) + errors)
     return back(msg or "ファイルが選ばれていません")
+
+
+@bp.route("/admin/excel_days", methods=["POST"])
+def admin_excel_days():
+    """日程Excel（日程予定.xlsx）の「月日」「テキスト」「ツール」を読んで返す。保存はしない
+    （管理画面の「日ごとの上書き」の欄に入れ、講師が確かめてから「保存する」で保存する）"""
+    core.require_admin_post()
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"error": "ファイルが選ばれていません"}), 400
+    try:
+        days = read_excel_days(f)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"days": days})
 
 
 @bp.route("/admin/today", methods=["POST"])
