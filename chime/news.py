@@ -102,15 +102,25 @@ def parse_feed(xml_bytes, feed_url=""):
 # いちばん新しい1件だけを残す
 #  ・見出しの文字の並び（2文字ずつ）がよく重なる（媒体名・【速報】などは除いて比べる）
 #  ・または、話題の語（Java・Python など）とバージョンなどの数字が共通で、文字の並びもある程度重なる
+#  ・または、「レガシー」「ピュア」のような特徴のある語（カタカナ・漢字・英数字が3文字以上続く部分）を
+#    2語以上共有し、文字の並びも少し重なる（同じ発表を各社が別の言い回しで書いた記事）。
+#    社名など1語だけの共通（「マイクロソフト、…」どうし）では同じとみなさない
 #  ただし、話題の語が違う（PyCharm と IntelliJ、Java と Python）、数字が食い違う（3.13 と 3.14）、
 #  片方だけベータ版・プレビューなどの記事は、似ていても別のニュースとして残す
 SIMILAR_JACCARD = 0.40   # 2つの見出し全体で、共通の2文字の並びが占める割合
 SIMILAR_CONTAIN = 0.60   # 短いほうの見出しの並びが、長いほうにどれだけ含まれるか
 SIMILAR_WITH_KEYS = 0.20  # 話題の語と数字が共通のときは、これだけ重なれば同じ
+SIMILAR_WITH_TERMS = 0.12  # 特徴のある語を共有するときは、これだけ重なれば同じ
+SHARED_TERMS = 2          # 共有していればよい「特徴のある語」の数
+# どの記事にもよく出るので「特徴のある語」とみなさない語
+COMMON_TERMS = ["リリース", "システム", "エンジニア", "プログラミング", "プログラム", "アプリ", "ツール", "サービス",
+                "データ", "ソフトウェア", "クラウド", "セキュリティ", "バージョン", "ライブラリ", "フレームワーク",
+                "ソリューション", "プラットフォーム", "アップデート", "サポート", "ユーザー", "コード", "生成ai", "ai", "it"]
+_CONTENT = re.compile(r"[a-z0-9\u30a1-\u30fa\u30fc\u4e00-\u9fff々]{3}")  # 「・」は含めない
 # 同じ話題として扱う語のまとまり（例：「JDK 25」と「Java 25」は同じ話題）
 TOPIC_FAMILY = {"jdk": "java", "openjdk": "java", "jakarta ee": "java"}
 STAGE_WORDS = ["ベータ", "beta", "プレビュー", "preview", "アルファ", "alpha", "リリース候補", "rc", "早期アクセス", "ea版"]
-MEDIA_TAIL = re.compile(r"\s*(?:[|｜:：\-－—–]\s*[^|｜:：\-－—–]{1,25}|[（(【\[][^）)】\]]{1,25}[）)】\]])\s*$")
+MEDIA_TAIL = re.compile(r"\s*(?:[|｜:：\-－—–─━]+\s*[^|｜:：\-－—–─━]{1,25}|[（(【\[][^）)】\]]{1,25}[）)】\]])\s*$")
 
 
 def _norm_title(title):
@@ -128,7 +138,12 @@ def _features(title, rx):
     # 話題の語（Python など）は別に比べるので、文字の並びからは外す（どの見出しにも入っていて、似ていると誤るため）
     flat = re.sub(r"[\W_]+", "", rx.sub(" ", t) if rx else t)
     stage = {w for w in STAGE_WORDS if (re.search(rf"(?<![a-z]){w}(?![a-z])", t) if w.isascii() else w in t)}
-    return {"grams": {flat[i:i + 2] for i in range(len(flat) - 1)} or {flat},
+    plain = flat
+    for w in COMMON_TERMS:
+        plain = plain.replace(w, " ")  # 空白は _CONTENT に当たらないので、その語をまたぐ3文字もできない
+    terms = {plain[i:i + 3] for i in range(len(plain) - 2)
+             if _CONTENT.fullmatch(plain[i:i + 3]) and not plain[i:i + 3].isdigit()}  # 数字だけは別に比べる
+    return {"grams": {flat[i:i + 2] for i in range(len(flat) - 1)} or {flat}, "terms": terms, "plain": plain,
             "topics": topics, "nums": set(re.findall(r"\d+(?:\.\d+)*", t)), "stage": bool(stage)}
 
 
@@ -146,7 +161,21 @@ def same_news(a, b):
     short = min(len(ga), len(gb))
     if jac >= SIMILAR_JACCARD or (short >= 8 and common / short >= SIMILAR_CONTAIN):
         return True
-    return bool(a["topics"] & b["topics"] and a["nums"] & b["nums"]) and jac >= SIMILAR_WITH_KEYS
+    if a["topics"] & b["topics"] and a["nums"] & b["nums"] and jac >= SIMILAR_WITH_KEYS:
+        return True
+    return jac >= SIMILAR_WITH_TERMS and _shared_terms(a, b) >= SHARED_TERMS
+
+
+def _shared_terms(a, b):
+    """共有する「特徴のある語」の数（続けて並ぶ共通の3文字は、まとめて1語と数える）"""
+    shared = a["terms"] & b["terms"]
+    count, prev = 0, False
+    for i in range(len(a["plain"]) - 2):
+        hit = a["plain"][i:i + 3] in shared
+        if hit and not prev:
+            count += 1
+        prev = hit
+    return count
 
 
 def dedupe(items, words=()):
