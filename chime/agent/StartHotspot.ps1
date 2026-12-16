@@ -64,6 +64,8 @@ try {
 } catch {
     Write-Log "ホットスポット：起動に失敗しました（$($_.Exception.Message)）"
 }
+# ホットスポットにつながった機器（プロジェクターなど）の通信を受け渡すために必要（無効にするとホットスポットにつながらなくなる）
+Set-NetIPInterface -Forwarding Enabled -ErrorAction SilentlyContinue
 
 # ---------- 3. Epson iProjection を起動する ----------
 if (Test-Path -LiteralPath $IProjection) {
