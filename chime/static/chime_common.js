@@ -16,6 +16,11 @@ export function isTrainingDay(day) {
   return !!day && (day.hours > 0 || /\dH/.test(day.content));
 }
 
+// 講師用画面の「日ごとの上書き」で「チャイムなし（講義なし）」にした日か（schedule.py の is_off_day と同じ）
+export function isOffDay(cfg, iso) {
+  return !!(cfg && cfg.days && cfg.days[iso] && cfg.days[iso].off === true);
+}
+
 export function todayIso(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

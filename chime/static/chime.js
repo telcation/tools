@@ -10,7 +10,7 @@
  *  ・「メモ」（左上・画面中央・右上）は講師用のチャイム設定で書き換えられ、30秒ごとにサーバーから取り直す（教室PCの操作は不要）
  * 日程・設定はページに埋め込まれている。日付が変わったら、サーバーにつながることを確かめてから読み込み直す。
  */
-import { isTrainingDay, defaultSchedule, infoFor, todayIso, mediaUrl, readJson,
+import { isTrainingDay, isOffDay, defaultSchedule, infoFor, todayIso, mediaUrl, readJson,
   applyStage, showPicture as drawPicture, showCenter as drawCenter, showSlots as drawSlots, showToday as drawToday,
   showNews as drawNews, isNewsTime, showMemos, layoutCenter } from "./chime_common.js";
 
@@ -25,8 +25,9 @@ const schedule = ((cfg.schedule && cfg.schedule.length) ? cfg.schedule : default
 const loadedIso = todayIso();
 const today = (plan.days || []).find((d) => d.iso === loadedIso) || null;
 const planRegistered = (plan.days || []).length > 0;
-// チャイムを鳴らす日か（日程未登録のときは毎日鳴らす）
-const active = !planRegistered || cfg.training_days_only === false || isTrainingDay(today);
+// チャイムを鳴らす日か（日程未登録のときは毎日鳴らす。「チャイムなし（講義なし）」の日は鳴らさない）
+const offDay = isOffDay(cfg, loadedIso);
+const active = !offDay && (!planRegistered || cfg.training_days_only === false || isTrainingDay(today));
 const info = infoFor(cfg, today);
 const agentSound = cfg.agent_sound === true;  // チャイム音は常駐プログラムが鳴らす
 
@@ -206,6 +207,8 @@ function refreshMemo() {
       if (!m || typeof m !== "object") return;
       // サーバーのプログラムが更新されていたら、開いたままの表示画面を新しい版で読み込み直す
       if (pageVersion && m.app_v && m.app_v !== pageVersion) { reloadWhenReachable(); return; }
+      // 講師用画面で今日の「チャイムなし（講義なし）」が切り替わったら、読み込み直して反映する
+      if (typeof m.active_today === "boolean" && todayIso() === loadedIso && m.active_today !== active) { reloadWhenReachable(); return; }
       if (JSON.stringify(m) !== JSON.stringify(memoInfo)) { memoInfo = m; drawMemos(); }
     })
     .catch(() => {});
@@ -248,6 +251,7 @@ function reloadWhenReachable() {
 function statusText() {
   const parts = [];
   if (!planRegistered) parts.push("日別計画表が未登録のため、毎日チャイムを鳴らします");
+  else if (offDay) parts.push("本日はチャイムなし（講義のない日）");
   else if (today) parts.push(`本日：${today.content}${active ? "" : "（訓練時間外のためチャイムなし）"}`);
   else parts.push(active ? "本日：日別計画表にない日です" : "本日は訓練日ではありません（チャイムなし）");
   if (!schedule.length) parts.push("チャイム時刻が設定されていません");
@@ -354,3 +358,19 @@ try {
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state === "running") { audioCtx = ctx; startAudio(); } else ctx.close();
 } catch (_) { /* 音を鳴らせないブラウザ：クリックを待つ */ }
+
+// ---------------- チャイムを鳴らさない日は、ウィンドウをすぐ閉じる ----------------
+// 講義のない日（講師用画面の「日ごとの上書き」で「チャイムなし」にした日）や訓練日でない日は、
+// ログイン時の自動起動で開いたウィンドウを、何も表示せずにすぐ閉じる（同じPCを使うほかの講師の邪魔にならないように）。
+// ページは表示の準備ができるまで隠してある（body の booting）。閉じられなかったとき（ブラウザのタブで開いた場合など）だけ案内を出す
+if (!active) {
+  window.close();
+  setTimeout(() => {
+    $("offTitle").textContent = offDay ? "本日は講義のない日です（チャイムなし）" : "本日は訓練日ではありません（チャイムなし）";
+    $("offOverlay").hidden = false;
+    document.body.classList.remove("booting");
+    $("btnOffStay").addEventListener("click", () => { $("offOverlay").hidden = true; }, { once: true });
+  }, 500);
+} else {
+  document.body.classList.remove("booting");
+}

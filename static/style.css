@@ -217,3 +217,7 @@ ol.steps li{margin:8px 0}
 .excelImport{margin:8px 0 10px}
 .excelImport #excelMsg{margin-left:10px;font-weight:700}
 .excelImport .hint{margin:6px 0 0}
+/* チャイム：日ごとの上書きで「チャイムなし（講義なし）」にした日 */
+#dayTable tr.offDay td{background:#eceff3;color:#555}
+#dayTable tr.offDay td:first-child::after{content:"　チャイムなし";color:#b00020;font-weight:700}
+#dayTable input[type=checkbox]{width:22px;height:22px}

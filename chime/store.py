@@ -205,8 +205,9 @@ class Store:
                 raise ValueError(f"日付が正しくありません：{k}")
             date.fromisoformat(k)
             tx, tl = text((v or {}).get("text"), 80, f"{k} のテキスト"), text((v or {}).get("tool"), 80, f"{k} のツール")
-            if tx or tl:
-                days[k] = {"text": tx, "tool": tl}
+            off = (v or {}).get("off") is True  # 講義のない日（チャイムを鳴らさず、表示画面も閉じる）
+            if tx or tl or off:
+                days[k] = {"text": tx, "tool": tl, **({"off": True} if off else {})}
 
         disp = raw.get("displays") or []
         if not isinstance(disp, list) or len(disp) > 50:

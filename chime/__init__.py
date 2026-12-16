@@ -24,7 +24,7 @@ from .excel_days import read_days as read_excel_days
 from .memo import Memo, SLOTS as MEMO_SLOTS
 from .news import News
 from .today import Today
-from .schedule import chimes_ahead
+from .schedule import chimes_ahead, day_chimes
 from .agent_zip import AgentZip
 
 bp = Blueprint("chime", __name__, template_folder="templates",
@@ -100,7 +100,9 @@ def index():
 
 def memo_for_display():
     """表示画面に渡すメモ。プログラムの版（app_v）も付け、更新後に開いたままの表示画面を読み込み直させる"""
-    return dict(MEMO.load(), app_v=current_app.jinja_env.globals.get("v", ""))
+    # active_today：今日チャイムを鳴らす日か。講師用画面で「チャイムなし」を切り替えたら、開いている表示画面を読み込み直させる
+    active = day_chimes(STORE.load(), core.load_plan(), date.today().isoformat())["active"]
+    return dict(MEMO.load(), app_v=current_app.jinja_env.globals.get("v", ""), active_today=active)
 
 
 @bp.route("/memo.json")

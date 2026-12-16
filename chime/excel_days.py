@@ -2,7 +2,8 @@
 日程Excel（デスクトップ版の「日程予定.xlsx」）から、日ごとの「テキスト」「ツール」を取り出す
 -------------------------------------------------------------------------------------------
 ・「日程」シート（なければ最初のシート）で、「月日」と書かれた行を見出しとして探し、
-  「月日」「テキスト」「ツール」の3列だけを読む（ほかの列・講師名などは読まない）
+  「月日」「種別」「テキスト」「ツール」の列だけを読む（ほかの列・講師名などは読まない）
+・「種別」の列があれば、種別が空の日を「講義のない日（チャイムなし）」とする（off: True）
 ・ファイルはサーバーに保存しない（読み取った結果を管理画面に返すだけ）
 ・追加のライブラリを入れなくて済むよう、xlsx（zip ＋ XML）を Python の標準機能だけで読む
 """
@@ -130,6 +131,7 @@ def read_days(file_storage):
     if missing:
         raise ValueError("見出しに「" + "」「".join(missing) + "」の列がありません")
 
+    kind_col = head.get("種別")
     out, year_hint = {}, None
     for r in rows[head_i + 1:]:
         d = _to_date(r.get(head["月日"]), year_hint)
@@ -137,8 +139,12 @@ def read_days(file_storage):
             continue
         year_hint = d.year
         text, tool = _clean(r.get(head["テキスト"])), _clean(r.get(head["ツール"]))
-        if text or tool:
-            out.setdefault(d.isoformat(), {"text": text, "tool": tool})  # 同じ日が2回あれば最初の行
-    if not out:
+        row = {"text": text, "tool": tool}
+        if kind_col is not None:
+            row["off"] = not _clean(r.get(kind_col))  # 種別が空 → 講義のない日
+        elif not (text or tool):
+            continue
+        out.setdefault(d.isoformat(), row)  # 同じ日が2回あれば最初の行
+    if not any(v["text"] or v["tool"] for v in out.values()):
         raise ValueError("「テキスト」「ツール」が書かれた日がありません")
     return out

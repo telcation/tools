@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="{{ url_for('chime.static', filename='chime.css') }}?v={{ v }}">
   <script type="module" src="{{ url_for('chime.static', filename='chime.js') }}?v={{ v }}"></script>
 </head>
-<body>
+<body class="booting">
 <!-- 登録済みの日別計画表（日付・訓練内容・時間・時間割表のみ）とチャイム設定 -->
 <script type="application/json" id="planData">{{ plan_json|safe }}</script>
 <script type="application/json" id="chimeData">{{ chime_json|safe }}</script>
@@ -46,6 +46,15 @@
     <button type="button" id="btnMemo">メモ</button>
     <button type="button" id="btnManual">手動切替</button>
     <button type="button" id="btnFull" title="タスクバーも隠れます。タスクバーを残したいときは start_chime.bat から開いてください">全画面</button>
+  </div>
+</div>
+
+<!-- チャイムを鳴らさない日（講義のない日・訓練日でない日）は、ウィンドウをすぐ閉じる。閉じられなかったときだけ、この案内を出す -->
+<div id="offOverlay" hidden>
+  <div class="startBox">
+    <p class="big" id="offTitle">本日はチャイムのない日です</p>
+    <p>チャイムは鳴りません。このウィンドウは自動では閉じられなかったので、右上の × で閉じてください。</p>
+    <button type="button" id="btnOffStay">閉じずに時計を表示する</button>
   </div>
 </div>
 

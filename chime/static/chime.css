@@ -24,6 +24,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;
 
 #startOverlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(0,0,0,.72);cursor:pointer}
 #startOverlay[hidden]{display:none}
+#offOverlay{position:fixed;inset:0;z-index:21;display:grid;place-items:center;background:rgba(0,0,0,.8)}
+#offOverlay[hidden]{display:none}
+#offOverlay .startBox p{font-size:20px}
+/* 表示の準備ができるまで（チャイムのない日は、何も表示せずに閉じるため）隠しておく */
+body.booting #stage,body.booting #startOverlay{visibility:hidden;animation:bootShow 0s 3s forwards}
+@keyframes bootShow{to{visibility:visible}}  /* 万一プログラムが動かなくても、3秒後には表示する */
+#btnOffStay{font:inherit;font-size:20px;padding:12px 24px;margin-top:10px;border:0;border-radius:6px;background:#1c3f94;color:#fff;cursor:pointer}
+#btnOffStay:focus-visible{outline:3px solid #8fb0ff;outline-offset:2px}
 .startBox{background:#1d2128;border-radius:10px;padding:28px 32px;max-width:min(720px,92vw);text-align:center;line-height:1.7}
 .startBox .big{font-size:26px;font-weight:700;margin:0 0 8px}
 #btnStart{background:#1c3f94;font-size:20px;padding:12px 24px;margin-top:10px}

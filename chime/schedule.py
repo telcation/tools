@@ -4,6 +4,7 @@
 表示画面（static/chime.js・chime_common.js）と同じ決まりで計算します。
   ・チャイム時刻の設定が空なら、時間割表から作る（defaultSchedule と同じ）
   ・日別計画表が登録されていれば、訓練日だけ鳴らす（isTrainingDay と同じ）
+  ・「日ごとの上書き」で「チャイムなし（講義なし）」にした日は鳴らさない（isOffDay と同じ）
 片方の決まりを変えたときは、もう片方も合わせて変えてください。
 """
 import re
@@ -18,6 +19,11 @@ def to_min(t):
 def is_training_day(day):
     """時間のある日、または「入校式(2H)」のように時間が書かれている日"""
     return bool(day) and (day.get("hours", 0) > 0 or bool(re.search(r"\dH", day.get("content", ""))))
+
+
+def is_off_day(cfg, iso):
+    """「日ごとの上書き」で「チャイムなし（講義なし）」にした日か"""
+    return (((cfg or {}).get("days") or {}).get(iso) or {}).get("off") is True
 
 
 def default_schedule(timetable):
@@ -43,11 +49,12 @@ def day_chimes(cfg, plan, iso):
     days = (plan or {}).get("days") or []
     registered = len(days) > 0
     today = next((d for d in days if d.get("iso") == iso), None)
-    active = (not registered) or cfg.get("training_days_only") is False or is_training_day(today)
+    off = is_off_day(cfg, iso)
+    active = not off and ((not registered) or cfg.get("training_days_only") is False or is_training_day(today))
     schedule = cfg.get("schedule") or default_schedule((plan or {}).get("timetable"))
     chimes = [{"time": e["time"], "text": e.get("text", "")}
               for e in sorted(schedule, key=lambda e: e["time"]) if e.get("chime", True) is not False]
-    return {"iso": iso, "active": active, "content": (today or {}).get("content", ""),
+    return {"iso": iso, "active": active, "off": off, "content": (today or {}).get("content", ""),
             "chimes": chimes if active else []}
 
 

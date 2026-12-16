@@ -135,18 +135,20 @@ $("subjTable").addEventListener("input", (ev) => {
 function renderDays() {
   const ti = todayIso(), past = $("showPast").checked;
   const list = days.filter((d) => past || d.iso >= ti);
-  $("dayTable").innerHTML = `<thead><tr><th>日付</th><th>訓練内容</th><th>テキスト</th><th>ツール</th></tr></thead><tbody>` +
+  $("dayTable").innerHTML = `<thead><tr><th>日付</th><th>訓練内容</th><th>テキスト</th><th>ツール</th><th title="この日はチャイムを鳴らさず、教室のPCのチャイムの画面も自動で閉じます">チャイムなし<br>（講義なし）</th></tr></thead><tbody>` +
     (list.length ? list.map((d) => {
       const o = dayOver[d.iso] || {}, s = subjects[subjectKey(d.content)] || {};
-      return `<tr${d.iso === ti ? ' class="changed"' : ""}><td>${label(d.iso)}${d.iso === ti ? "（今日）" : ""}</td>
+      return `<tr class="${[d.iso === ti ? "changed" : "", o.off ? "offDay" : ""].join(" ").trim()}"><td>${label(d.iso)}${d.iso === ti ? "（今日）" : ""}</td>
         <td class="left">${esc(d.content)}</td>
         <td><input type="text" data-d="${d.iso}" data-k="text" value="${esc(o.text)}" placeholder="${esc(s.text || "")}" maxlength="80"></td>
-        <td><input type="text" data-d="${d.iso}" data-k="tool" value="${esc(o.tool)}" placeholder="${esc(s.tool || "")}" maxlength="80"></td></tr>`;
-    }).join("") : `<tr><td colspan="4">表示する日がありません。</td></tr>`) + "</tbody>";
+        <td><input type="text" data-d="${d.iso}" data-k="tool" value="${esc(o.tool)}" placeholder="${esc(s.tool || "")}" maxlength="80"></td>
+        <td><input type="checkbox" data-d="${d.iso}" data-k="off" aria-label="${label(d.iso)} はチャイムなし"${o.off ? " checked" : ""}></td></tr>`;
+    }).join("") : `<tr><td colspan="5">表示する日がありません。</td></tr>`) + "</tbody>";
 }
 $("dayTable").addEventListener("input", (ev) => {
   const t = ev.target, iso = t.dataset.d; if (iso === undefined) return;
-  dayOver[iso] = { ...(dayOver[iso] || {}), [t.dataset.k]: t.value };
+  dayOver[iso] = { ...(dayOver[iso] || {}), [t.dataset.k]: t.type === "checkbox" ? t.checked : t.value };
+  if (t.type === "checkbox") t.closest("tr").classList.toggle("offDay", t.checked);
   setDirty();
 });
 $("showPast").addEventListener("change", renderDays);
@@ -169,10 +171,12 @@ $("excelIn").addEventListener("change", async () => {
     const ti = todayIso();
     const planIso = new Set(days.map((d) => d.iso));
     const inPlan = got.filter(([iso]) => planIso.has(iso));
+    const hasKind = got.some(([, v]) => typeof v.off === "boolean");  // 「種別」の列があるか
     const changed = inPlan.filter(([iso, v]) => {
       const o = dayOver[iso] || {};
-      return (o.text || "") !== v.text || (o.tool || "") !== v.tool;
+      return (o.text || "") !== v.text || (o.tool || "") !== v.tool || (hasKind && !!o.off !== v.off);
     });
+    const offs = inPlan.filter(([, v]) => v.off === true);
     if (!inPlan.length) {
       msg.textContent = `「${file.name}」：${got.length}日分を読みましたが、登録済みの日別計画表の日付と重なる日がありません。`;
       return;
@@ -180,8 +184,13 @@ $("excelIn").addEventListener("change", async () => {
     const today = got.find(([iso]) => iso === ti);
     if (!confirm(`「${file.name}」から ${inPlan.length}日分（${label(inPlan[0][0])}〜${label(inPlan[inPlan.length - 1][0])}）の「テキスト」「ツール」を日ごとの上書きに入れます。` +
       `\n（今の内容と違う日：${changed.length}日。すでに入力がある日は置き換えます）` +
+      (hasKind ? `\n\n「種別」が空の日 ${offs.length}日を「チャイムなし（講義なし）」にします` +
+        (offs.length ? `：${offs.slice(0, 6).map(([iso]) => label(iso)).join("、")}${offs.length > 6 ? " ほか" : ""}` : "") : "") +
       (today ? `\n\n今日：テキスト「${today[1].text}」　ツール「${today[1].tool}」` : ""))) { msg.textContent = ""; return; }
-    for (const [iso, v] of inPlan) dayOver[iso] = { text: v.text, tool: v.tool };
+    for (const [iso, v] of inPlan) {
+      dayOver[iso] = { ...(dayOver[iso] || {}), text: v.text, tool: v.tool };
+      if (typeof v.off === "boolean") dayOver[iso].off = v.off;
+    }
     setDirty(); renderDays();
     const skipped = got.length - inPlan.length;
     msg.textContent = `${inPlan.length}日分を入れました（変わった日：${changed.length}日` +
