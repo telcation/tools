@@ -93,6 +93,13 @@
 3. ログイン時に自動で起動：`Win + R` →「`shell:startup`」のフォルダに `start_chime_agent.bat` のショートカットを置く
 4. チャイムの設定の「基本設定」で「**チャイム音は常駐プログラムで鳴らす**」にチェックして保存（アプリと二重に鳴らないように）
 
+**講師用PCのホットスポット・iProjection も、講義のある日だけ起動する**（`chime/agent/StartHotspot.ps1`）
+- 講師用PCのタスク スケジューラ「StartHotspot」（ログイン時・最上位の特権）が `C:\Scripts\StartHotspot.ps1` を実行する
+- 最初に `/tools/chime/active.json`（今日チャイムを鳴らす日か。「チャイムなし（講義なし）」の日・訓練日でない日は `active: false`）を問い合わせ、講義のない日は何も起動せずに終わる
+- 講義のある日は、待ち時間なしでモバイルホットスポットを起動し、続けて Epson iProjection を起動する（iProjection のショートカットはスタートアップから `C:\Scripts` に移す）
+- ログイン直後でネットワークがつながっていないときは最大15秒まで問い合わせを繰り返し、それでも届かなければ「講義のある日」として起動する
+- 記録は `C:\Scripts\StartHotspot.log`。配布：`https://telcation.f5.si/tools/chime/agent/StartHotspot.ps1`
+
 | 常駐プログラムのしくみ | 内容 |
 |---|---|
 | 設定の取得 | 5分ごとに `/tools/chime/agent.json`（チャイム音・前日〜1週間先のチャイム時刻）を取得し、`chime_agent_data/` に控える。サーバーにつながらない日も控えで鳴らす。設定の変更は5分以内に反映（F5 不要） |
@@ -220,6 +227,7 @@ tools/
 │   ├─ schedule.py         その日のチャイム時刻の計算（常駐プログラム向け・表示画面と同じ決まり）
 │   ├─ start_chime.bat     教室のPC用の起動ファイル（Edge のアプリモード・最大化）
 │   ├─ agent/chime_agent.py / start_chime_agent.bat  教室のPCの常駐プログラム（チャイム音を鳴らす）
+│   ├─ agent/StartHotspot.ps1  講師用PCのログイン時に、講義のある日だけホットスポットと iProjection を起動
 │   ├─ agent_zip.py        常駐プログラムを Python（埋め込み用）ごと zip にまとめて配る
 │   ├─ templates/chime/chime.html / admin.html
 │   └─ static/chime.js / chime.css / admin_chime.js / chime_common.js

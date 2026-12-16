@@ -1,2 +1,4 @@
 # Windows のバッチファイルは、どの環境で取り出しても CRLF にする（サーバーから配る bat も CRLF になるように）
 *.bat text eol=crlf
+# PowerShell スクリプトも CRLF（講師用PCへ配る StartHotspot.ps1）
+*.ps1 text eol=crlf

@@ -34,7 +34,7 @@ TODAY = Today(core.DATA_DIR)
 NEWS = News(core.DATA_DIR)
 MEMO = Memo(core.DATA_DIR)
 AGENT_DIR = Path(__file__).parent / "agent"
-AGENT_FILES = {"chime_agent.py", "start_chime_agent.bat"}
+AGENT_FILES = {"chime_agent.py", "start_chime_agent.bat", "StartHotspot.ps1"}
 AGENT_SEEN = Path(core.DATA_DIR) / "agent_seen.json"
 AGENT_ZIP = AgentZip(core.DATA_DIR, AGENT_DIR)
 AGENT_DAYS = 8          # 前日〜1週間先（サーバーと教室PCで日付がずれても困らないよう前日から）
@@ -142,6 +142,15 @@ def agent_json():
         "days": chimes_ahead(cfg, plan, date.today() - timedelta(days=1), AGENT_DAYS),
     }
     return jsonify(data), 200, {"Cache-Control": "no-store"}
+
+
+@bp.route("/active.json")
+def active_json():
+    """今日チャイムを鳴らす日（＝講義のある日）か。講師用PCのログイン時のスクリプト（StartHotspot.ps1）が、
+    講義のない日にホットスポットと iProjection を起動しないために問い合わせる"""
+    iso = date.today().isoformat()
+    d = day_chimes(STORE.load(), core.load_plan(), iso)
+    return jsonify({"date": iso, "active": d["active"], "off": d["off"], "content": d["content"]}), 200, {"Cache-Control": "no-store"}
 
 
 @bp.route("/agent/<name>")
