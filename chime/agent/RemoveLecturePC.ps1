@@ -2,10 +2,11 @@
 #  講師PCの設定の消去（訓練の終了時・講師PCを交換して手放すとき）
 #  使い方：デスクトップの「講師PCの設定を消去」、または C:\LecturePC\RemoveLecturePC.bat をダブルクリック
 #          （管理者として実行されます）
-#  SetupLecturePC.ps1 が記録した元の状態（C:\LecturePC\setup_state.json）に戻す
+#  SetupLecturePC.ps1 が記録した元の状態（C:\LecturePC\setup_state.json）に戻す（iProjection の自動起動だけは戻さず、なくす）
 #    1. チャイム・ホットスポット・iProjection を止める（StopLecture.ps1 と同じ）
 #    2. タスク スケジューラの \LecturePC\ のタスク（StartHotspot・ChimeAgent・ChimeScreen）を削除する
-#    3. iProjection のショートカットを、元の場所（スタートアップ）に戻す
+#    3. iProjection の自動起動をなくす（C:\LecturePC に移したショートカットは戻さず、スタートアップに残っているものも削除する。
+#       消去したあとは iProjection を使わないため）
 #    4. ホットスポットの省電力・Forwarding を元の値に戻す
 #    5. デスクトップのショートカットと、チャイムの画面専用の Edge のプロファイルを削除する
 #    6. C:\LecturePC を削除する
@@ -37,9 +38,7 @@ Write-Host ""
 Write-Host "講師PCの設定を消去し、セットアップ前の状態に戻します。"
 Write-Host "  セットアップ：$($state.installed)（$($state.user)）"
 Write-Host "  チャイム・ホットスポット・iProjection を止め、ログイン時の自動起動をやめて、$Install を削除します。"
-foreach ($i in @($state.iprojection | Where-Object { $_ -and -not $_.copied })) {
-    Write-Host "  iProjection のショートカットは元の場所に戻します（$($i.from)）"
-}
+Write-Host "  iProjection の自動起動もなくします（スタートアップには戻さず、スタートアップに残っているものも削除します）"
 Write-Host ""
 $answer = Read-Host "消去してよろしいですか？ Y を入力して Enter（ほかのキーで中止）"
 if ($answer -notmatch '^[YyＹｙ]') {
@@ -65,24 +64,27 @@ try {
 } catch { }
 Say "2. ログイン時のタスクを削除しました（$($tasks.Count)件）"
 
-# ---------- 3. iProjection のショートカット ----------
-foreach ($i in @($state.iprojection | Where-Object { $_ })) {
-    $here = Join-Path $Install $i.name
-    if ($i.copied) { continue }   # スタートメニューから写したもの：C:\LecturePC と一緒に消える
-    if (Test-Path -LiteralPath $i.from) {
-        Say "3. $($i.from) はすでにあるため、そのままにしました"
-    } elseif (Test-Path -LiteralPath $here) {
-        try {
-            New-Item -ItemType Directory -Force -Path (Split-Path $i.from) | Out-Null
-            Move-Item -LiteralPath $here -Destination $i.from -ErrorAction Stop
-            Say "3. iProjection のショートカットを元の場所に戻しました（$($i.from)）"
-        } catch {
-            Warn "3. iProjection のショートカットを戻せませんでした（$($_.Exception.Message)）"
-        }
-    } else {
-        Warn "3. iProjection のショートカット（$here）が見つからないため、戻せませんでした"
+# ---------- 3. iProjection の自動起動をなくす ----------
+# C:\LecturePC に移したショートカットは、6. で C:\LecturePC と一緒に消える（スタートアップには戻さない）。
+# スタートアップに残っているもの（あとから入れ直されたものなど）も削除する
+$startups = @([Environment]::GetFolderPath("CommonStartup"))
+$startups += @($state.iprojection | Where-Object { $_ -and -not $_.copied } | ForEach-Object { Split-Path $_.from })
+try {
+    $key = "Registry::HKEY_USERS\$($state.sid)\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+    $raw = (Get-Item -LiteralPath $key -ErrorAction Stop).GetValue("Startup", $null, 'DoNotExpandEnvironmentNames')
+    $prof = (Get-CimInstance Win32_UserProfile -Filter "SID='$($state.sid)'").LocalPath
+    if ($raw -and $prof) {
+        $startups += [Environment]::ExpandEnvironmentVariables([regex]::Replace($raw, '%USERPROFILE%', $prof.Replace('$', '$$'), 'IgnoreCase'))
+    }
+} catch { }   # アカウントがログインしていないなど：記録した場所と全員のスタートアップだけを見る
+$removed = 0
+foreach ($dir in ($startups | Where-Object { $_ } | Select-Object -Unique)) {
+    foreach ($lnk in @(Get-ChildItem -LiteralPath $dir -Filter "*iProjection*.lnk" -File -ErrorAction SilentlyContinue)) {
+        Remove-Item -LiteralPath $lnk.FullName -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $lnk.FullName) { Warn "3. $($lnk.FullName) を削除できませんでした" } else { $removed++ }
     }
 }
+Say "3. iProjection の自動起動をなくしました（スタートアップから削除：$removed 件）"
 
 # ---------- 4. ホットスポットの省電力・Forwarding ----------
 try {

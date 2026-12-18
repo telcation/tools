@@ -14,6 +14,7 @@
 #         ChimeScreen  … チャイムの画面（Edge のアプリモード。専用のプロファイルで、クリックしなくても音が出る）
 #    6. デスクトップに「講義を止める（引き継ぎ用）」「講師PCの設定を消去」のショートカットを置く
 #  元の状態（iProjection のショートカットの場所・Forwarding・省電力の値）は C:\LecturePC\setup_state.json に記録し、
+#  （iProjection は、消去したあとは使わないため、消去のときにスタートアップへ戻さず削除する）
 #  設定の消去（RemoveLecturePC.bat）でその状態に戻す。2回目以降のセットアップでは、最初に記録した元の状態を引き継ぐ。
 #  ホットスポットのネットワーク名（SSID）とパスワードは変えない（Windows の設定で手作業で行う）
 # ============================================================
@@ -207,7 +208,7 @@ try {
             if ($ipro | Where-Object { $_.name -eq $lnk.Name }) { continue }
             Move-Item -LiteralPath $lnk.FullName -Destination (Join-Path $Install $lnk.Name) -Force
             $ipro += [pscustomobject]@{ name = $lnk.Name; from = (Join-Path $startup $lnk.Name); copied = $false }
-            Say "2. 以前のフォルダ（$d）の $($lnk.Name) を引き継ぎました（消去のときはスタートアップに戻します）"
+            Say "2. 以前のフォルダ（$d）の $($lnk.Name) を引き継ぎました（消去のときは削除します）"
         }
     }
     # スタートアップに置いたチャイムのショートカット（常駐プログラム・start_chime.bat・Edge のアプリ）
@@ -232,7 +233,7 @@ try {
             Move-Item -LiteralPath $lnk.FullName -Destination (Join-Path $Install $lnk.Name) -Force
             $ipro = @($ipro | Where-Object { $_.name -ne $lnk.Name })
             $ipro += [pscustomobject]@{ name = $lnk.Name; from = $lnk.FullName; copied = $false }
-            Say "3. スタートアップの $($lnk.Name) を $Install に移しました（講義のある日だけ起動。消去のときは元に戻します）"
+            Say "3. スタートアップの $($lnk.Name) を $Install に移しました（講義のある日だけ起動。消去のときは削除します）"
         }
     }
     if (-not (Get-ChildItem -LiteralPath $Install -Filter "*iProjection*.lnk" -File -ErrorAction SilentlyContinue)) {
