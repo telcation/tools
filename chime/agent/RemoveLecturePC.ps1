@@ -17,7 +17,10 @@ $Install   = "C:\LecturePC"
 $StateFile = Join-Path $Install "setup_state.json"
 $TaskPath  = "\LecturePC\"
 $IcsKey    = "HKLM:\SYSTEM\CurrentControlSet\Services\icssvc\Settings"
-Set-Location -LiteralPath $env:SystemRoot   # C:\LecturePC を削除できるよう、その中にいないようにする
+# C:\LecturePC を削除できるよう、その中にいないようにする
+# （Set-Location は PowerShell の中の場所だけを変える。Windows から見た「今いるフォルダ」も移さないと、フォルダが使用中のまま残る）
+Set-Location -LiteralPath $env:SystemRoot
+[Environment]::CurrentDirectory = $env:SystemRoot
 $script:Problems = 0
 function Say([string]$Message) { Write-Host $Message }
 function Warn([string]$Message) { Write-Host $Message -ForegroundColor Yellow; $script:Problems++ }
@@ -121,9 +124,11 @@ if ($state.profile -and (Test-Path -LiteralPath $state.profile)) {
 # ---------- 6. C:\LecturePC ----------
 Remove-Item -LiteralPath $Install -Recurse -Force -ErrorAction SilentlyContinue
 if (Test-Path -LiteralPath $Install) {
-    # 使用中のファイルがあって消せないとき：5秒ほどあとにもう一度消す
-    Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c ping -n 6 127.0.0.1 >nul & rd /s /q `"$Install`"" -WindowStyle Hidden
-    Say "6. $Install は使用中のファイルがあるため、数秒後に削除します（残っていたら、PCを再起動してから手で削除してください）"
+    # 使用中で消せないとき：この画面（PowerShell）を閉じたあとに、もう一度消す
+    $again = "Wait-Process -Id $PID -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2; Remove-Item -LiteralPath '$Install' -Recurse -Force"
+    Start-Process -FilePath (Join-Path $PSHOME "powershell.exe") -ArgumentList "-NoProfile -WindowStyle Hidden -Command `"$again`"" `
+        -WorkingDirectory $env:SystemRoot -WindowStyle Hidden
+    Say "6. $Install は使用中のため、この画面を閉じたあとに削除します（残っていたら、PCを再起動してから手で削除してください）"
 } else {
     Say "6. $Install を削除しました"
 }
