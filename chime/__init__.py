@@ -7,6 +7,7 @@
   /tools/chime/memo.json     表示画面の「メモ」（左上・画面中央・右上。表示画面が30秒ごとに取りに来る）
   /tools/chime/agent.json    今日から数日分のチャイム時刻（教室PCの常駐プログラム chime_agent.py が取りに来る）
   /tools/chime/agent/<名前>  常駐プログラムのダウンロード（chime_agent.zip＝Python 同梱・chime_agent.py・start_chime_agent.bat）
+                             と講師PCの一式（lecture_pc.zip＝セットアップ・設定の消去・StopLecture・StartHotspot・常駐プログラム）
   /tools/chime/admin         チャイムの設定（講師用・パスワード付き）
 """
 import json
@@ -155,10 +156,10 @@ def active_json():
 
 @bp.route("/agent/<name>")
 def agent_download(name):
-    """常駐プログラムのダウンロード（教室PCでこの画面から保存できるように）"""
-    if name == "chime_agent.zip":
+    """常駐プログラム・講師PCの一式のダウンロード（教室PCでこの画面から保存できるように）"""
+    if name in ("chime_agent.zip", "lecture_pc.zip"):
         try:
-            path = AGENT_ZIP.build()
+            path = AGENT_ZIP.build(name[:-4])
         except Exception as e:
             return Response("Python 同梱の zip を用意できませんでした"
                             f"（{type(e).__name__}: {e}）。\n"
@@ -166,7 +167,7 @@ def agent_download(name):
                             "急ぐ場合は、チャイムの設定画面の「個別のファイル」から chime_agent.py と "
                             "start_chime_agent.bat を保存し、教室のPCに Python をインストールして使ってください。",
                             503, mimetype="text/plain")
-        return send_file(path, as_attachment=True, download_name="chime_agent.zip", max_age=0)
+        return send_file(path, as_attachment=True, download_name=name, max_age=0)
     if name not in AGENT_FILES:
         abort(404)
     return send_from_directory(AGENT_DIR, name, as_attachment=True, max_age=0)

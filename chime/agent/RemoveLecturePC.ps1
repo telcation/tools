@@ -1,0 +1,141 @@
+﻿# ============================================================
+#  講師PCの設定の消去（訓練の終了時・講師PCを交換して手放すとき）
+#  使い方：デスクトップの「講師PCの設定を消去」、または C:\LecturePC\RemoveLecturePC.bat をダブルクリック
+#          （管理者として実行されます）
+#  SetupLecturePC.ps1 が記録した元の状態（C:\LecturePC\setup_state.json）に戻す
+#    1. チャイム・ホットスポット・iProjection を止める（StopLecture.ps1 と同じ）
+#    2. タスク スケジューラの \LecturePC\ のタスク（StartHotspot・ChimeAgent・ChimeScreen）を削除する
+#    3. iProjection のショートカットを、元の場所（スタートアップ）に戻す
+#    4. ホットスポットの省電力・Forwarding を元の値に戻す
+#    5. デスクトップのショートカットと、チャイムの画面専用の Edge のプロファイルを削除する
+#    6. C:\LecturePC を削除する
+#  以前に手作業で入れていた設定（タスク「StartHotspot」など。セットアップで片付けたもの）は戻さない
+#  ホットスポットのネットワーク名（SSID）とパスワードは変えない
+# ============================================================
+$ErrorActionPreference = "Continue"
+$Install   = "C:\LecturePC"
+$StateFile = Join-Path $Install "setup_state.json"
+$TaskPath  = "\LecturePC\"
+$IcsKey    = "HKLM:\SYSTEM\CurrentControlSet\Services\icssvc\Settings"
+Set-Location -LiteralPath $env:SystemRoot   # C:\LecturePC を削除できるよう、その中にいないようにする
+$script:Problems = 0
+function Say([string]$Message) { Write-Host $Message }
+function Warn([string]$Message) { Write-Host $Message -ForegroundColor Yellow; $script:Problems++ }
+
+if (-not (Test-Path -LiteralPath $StateFile)) {
+    Write-Host "セットアップの記録（$StateFile）がありません。"
+    Write-Host "このPCは SetupLecturePC.bat でセットアップしていないか、すでに消去してあります。何も変えていません。"
+    Read-Host "Enter キーで閉じます" | Out-Null
+    exit 0
+}
+$state = Get-Content -LiteralPath $StateFile -Raw -Encoding UTF8 | ConvertFrom-Json
+
+Write-Host ""
+Write-Host "講師PCの設定を消去し、セットアップ前の状態に戻します。"
+Write-Host "  セットアップ：$($state.installed)（$($state.user)）"
+Write-Host "  チャイム・ホットスポット・iProjection を止め、ログイン時の自動起動をやめて、$Install を削除します。"
+foreach ($i in @($state.iprojection | Where-Object { $_ -and -not $_.copied })) {
+    Write-Host "  iProjection のショートカットは元の場所に戻します（$($i.from)）"
+}
+Write-Host ""
+$answer = Read-Host "消去してよろしいですか？ Y を入力して Enter（ほかのキーで中止）"
+if ($answer -notmatch '^[YyＹｙ]') {
+    Write-Host "中止しました。何も変えていません。"
+    Read-Host "Enter キーで閉じます" | Out-Null
+    exit 0
+}
+
+# ---------- 1. 止める ----------
+foreach ($t in @(Get-ScheduledTask -TaskPath $TaskPath -ErrorAction SilentlyContinue)) {
+    Stop-ScheduledTask -TaskPath $TaskPath -TaskName $t.TaskName -ErrorAction SilentlyContinue
+}
+$stop = Join-Path $Install "StopLecture.ps1"
+if (Test-Path -LiteralPath $stop) { & $stop -NoPrompt } else { Warn "1. StopLecture.ps1 がないため、止める処理を飛ばしました" }
+
+# ---------- 2. タスク ----------
+$tasks = @(Get-ScheduledTask -TaskPath $TaskPath -ErrorAction SilentlyContinue)
+foreach ($t in $tasks) { Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $t.TaskName -Confirm:$false }
+try {
+    $svc = New-Object -ComObject Schedule.Service
+    $svc.Connect()
+    $svc.GetFolder("\").DeleteFolder("LecturePC", 0)
+} catch { }
+Say "2. ログイン時のタスクを削除しました（$($tasks.Count)件）"
+
+# ---------- 3. iProjection のショートカット ----------
+foreach ($i in @($state.iprojection | Where-Object { $_ })) {
+    $here = Join-Path $Install $i.name
+    if ($i.copied) { continue }   # スタートメニューから写したもの：C:\LecturePC と一緒に消える
+    if (Test-Path -LiteralPath $i.from) {
+        Say "3. $($i.from) はすでにあるため、そのままにしました"
+    } elseif (Test-Path -LiteralPath $here) {
+        try {
+            New-Item -ItemType Directory -Force -Path (Split-Path $i.from) | Out-Null
+            Move-Item -LiteralPath $here -Destination $i.from -ErrorAction Stop
+            Say "3. iProjection のショートカットを元の場所に戻しました（$($i.from)）"
+        } catch {
+            Warn "3. iProjection のショートカットを戻せませんでした（$($_.Exception.Message)）"
+        }
+    } else {
+        Warn "3. iProjection のショートカット（$here）が見つからないため、戻せませんでした"
+    }
+}
+
+# ---------- 4. ホットスポットの省電力・Forwarding ----------
+try {
+    if ($state.peerless.exists) {
+        New-ItemProperty -LiteralPath $IcsKey -Name "PeerlessTimeoutEnabled" -PropertyType DWord -Value ([int]$state.peerless.value) -Force | Out-Null
+    } else {
+        Remove-ItemProperty -LiteralPath $IcsKey -Name "PeerlessTimeoutEnabled" -ErrorAction SilentlyContinue
+    }
+    Say "4. ホットスポットの省電力の設定を元に戻しました"
+} catch {
+    Warn "4. ホットスポットの省電力の設定を戻せませんでした（$($_.Exception.Message)）"
+}
+$fw = 0
+foreach ($f in @($state.forwarding | Where-Object { $_ -and $_.forwarding -eq "Disabled" })) {
+    $now = Get-NetIPInterface -InterfaceAlias $f.alias -AddressFamily $f.family -ErrorAction SilentlyContinue
+    if ($now -and "$($now.Forwarding)" -ne "Disabled") {
+        Set-NetIPInterface -InterfaceAlias $f.alias -AddressFamily $f.family -Forwarding Disabled -ErrorAction SilentlyContinue
+        $fw++
+    }
+}
+Say "4. Forwarding を元に戻しました（$fw 件）"
+
+# ---------- 5. デスクトップのショートカット・Edge のプロファイル ----------
+foreach ($p in @($state.shortcuts | Where-Object { $_ })) {
+    Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+}
+Say "5. デスクトップのショートカットを削除しました"
+if ($state.profile -and (Test-Path -LiteralPath $state.profile)) {
+    $gone = $false
+    for ($i = 0; $i -lt 10 -and -not $gone; $i++) {   # チャイムの画面（Edge）が閉じ終わるのを待つ
+        Remove-Item -LiteralPath $state.profile -Recurse -Force -ErrorAction SilentlyContinue
+        $gone = -not (Test-Path -LiteralPath $state.profile)
+        if (-not $gone) { Start-Sleep -Seconds 1 }
+    }
+    if ($gone) { Say "5. チャイムの画面専用の Edge のプロファイルを削除しました" }
+    else { Warn "5. Edge のプロファイル（$($state.profile)）を削除できませんでした。PCを再起動したあとに、手で削除してください" }
+}
+
+# ---------- 6. C:\LecturePC ----------
+Remove-Item -LiteralPath $Install -Recurse -Force -ErrorAction SilentlyContinue
+if (Test-Path -LiteralPath $Install) {
+    # 使用中のファイルがあって消せないとき：5秒ほどあとにもう一度消す
+    Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c ping -n 6 127.0.0.1 >nul & rd /s /q `"$Install`"" -WindowStyle Hidden
+    Say "6. $Install は使用中のファイルがあるため、数秒後に削除します（残っていたら、PCを再起動してから手で削除してください）"
+} else {
+    Say "6. $Install を削除しました"
+}
+
+Write-Host ""
+if ($script:Problems -eq 0) {
+    Write-Host "消去が終わりました。次にログインしたときから、チャイム・ホットスポット・iProjection は講師PCの一式では起動しません。"
+} else {
+    Write-Host "消去は終わりましたが、黄色の項目（$($script:Problems)件）は手で確かめてください。" -ForegroundColor Yellow
+}
+if (@($state.migrated | Where-Object { $_ }).Count -gt 0) {
+    Write-Host "（セットアップのときに片付けた、以前の手作業の設定は戻していません）"
+}
+Write-Host "チャイムの設定画面の「教室のPCにインストール」の表には、このPCの名前がしばらく残ります（15分ほどで「取りに来ていません」になります）。"
+Read-Host "Enter キーで閉じます" | Out-Null

@@ -4,10 +4,13 @@
 #  ・講義のない日（チャイムの設定の「チャイムなし（講義なし）」の日、訓練日でない日）は何も起動しない
 #  ・判定はサーバー（チャイムと同じ設定）に問い合わせる。サーバーに届かないときは、いつもどおり起動する
 #  ・記録は同じフォルダの StartHotspot.log
-#  配布元：https://telcation.f5.si/tools/chime/agent/StartHotspot.ps1（telcation/tools の chime/agent）
+#  ・iProjection は、このファイルと同じフォルダにある「*iProjection*.lnk」（スタートアップから移したショートカット）で起動する
+#  配布元：https://telcation.f5.si/tools/chime/agent/lecture_pc.zip（講師PCの一式。SetupLecturePC.bat で C:\LecturePC に入れる）
+#          telcation/tools の chime/agent
 # ============================================================
 $CheckUrl    = "https://telcation.f5.si/tools/chime/active.json"
-$IProjection = Join-Path $PSScriptRoot "Epson iProjection Ver.4.10.lnk"   # スタートアップから移したショートカット
+# スタートアップから移したショートカット（名前に版が入るので、版が変わっても見つかるように探す）
+$IProjection = Get-ChildItem -LiteralPath $PSScriptRoot -Filter "*iProjection*.lnk" -File -ErrorAction SilentlyContinue | Select-Object -First 1
 $LogFile     = Join-Path $PSScriptRoot "StartHotspot.log"
 $CheckLimit  = 15   # 問い合わせを続ける最大の秒数（ログイン直後でネットワークがまだつながっていないとき）
 
@@ -68,9 +71,9 @@ try {
 Set-NetIPInterface -Forwarding Enabled -ErrorAction SilentlyContinue
 
 # ---------- 3. Epson iProjection を起動する ----------
-if (Test-Path -LiteralPath $IProjection) {
-    Start-Process -FilePath $IProjection
-    Write-Log "iProjection を起動しました"
+if ($null -ne $IProjection) {
+    Start-Process -FilePath $IProjection.FullName
+    Write-Log "iProjection を起動しました（$($IProjection.Name)）"
 } else {
-    Write-Log "iProjection：ショートカットが見つかりません（$IProjection）"
+    Write-Log "iProjection：ショートカット（*iProjection*.lnk）が $PSScriptRoot に見つかりません"
 }

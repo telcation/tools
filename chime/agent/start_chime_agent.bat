@@ -15,7 +15,7 @@ chcp 65001 >nul
 if exist "%~dp0python\pythonw.exe" goto bundled
 set "PY=py -3"
 set "PYW=pyw -3"
-where py >/dev/null 2>/dev/null || (set "PY=python" & set "PYW=pythonw")
+where py >nul 2>nul || (set "PY=python" & set "PYW=pythonw")
 goto run
 :bundled
 set "PY="%~dp0python\python.exe""

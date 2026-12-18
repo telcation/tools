@@ -75,7 +75,33 @@
   </section>
 
   <section class="step" id="installBox">
-    <h2><span class="n">2</span>教室のPCにインストール（アプリとして使う）</h2>
+    <h2><span class="n">2</span>教室のPCにインストール</h2>
+    <h3>講師PCの一式でまとめて設定する（おすすめ）</h3>
+    <p class="hint">チャイムの画面（Edge のアプリモード）・チャイム音の常駐プログラム・講義のある日だけのホットスポットと iProjection の起動を、
+      講師PCにまとめて設定します。<strong>訓練の開始時や講師PCを交換したときにセットアップし、訓練の終了時や交換で手放すときに設定を消去</strong>します
+      （消去すると、セットアップ前の状態に戻ります）。</p>
+    <ol class="steps">
+      <li>はじめに（PCごとに1回）：Windows の設定 →「ネットワークとインターネット」→「モバイル ホットスポット」の「プロパティ」で、
+        ネットワーク名とパスワードを設定しておく（セットアップでは変えません）</li>
+      <li><a href="{{ url_for('chime.agent_download', name='lecture_pc.zip') }}"><strong>講師PCの一式を zip でダウンロード</strong></a>
+        （約12MB。Python 同梱）</li>
+      <li>ダウンロードした zip を右クリック →「プロパティ」→ 下の「許可する」にチェック →「OK」</li>
+      <li>zip を右クリック →「すべて展開」（展開先はどこでもかまいません。セットアップで <code>C:\LecturePC</code> にコピーします）</li>
+      <li>展開した <code>lecture_pc</code> フォルダの <code>SetupLecturePC.bat</code> をダブルクリック →「はい」（管理者として実行）→ 表示を確かめて Y</li>
+      <li>この画面を読み込み直し、下の表に講師PCの名前が「動いています」と出れば成功です。
+        Windows の設定の「モバイル ホットスポット」で「省電力」がオフになっていることも確かめます</li>
+      <li>下の「基本設定」で「チャイム音は常駐プログラムで鳴らす」にチェックを入れて保存する（済んでいれば不要）</li>
+    </ol>
+    <p class="hint">セットアップのあと、講師PCのデスクトップに2つのショートカットができます。
+      「<strong>講義を止める（引き継ぎ用）</strong>」は授業の途中でほかの講師に渡すとき（今日だけ止める。設定は変えません）、
+      「<strong>講師PCの設定を消去</strong>」は訓練の終了時・PCの交換時に使います。
+      新しい版にするときも、新しい zip で同じようにセットアップします（記録した元の状態は引き継ぎます）。
+      以前に手作業で入れた設定（タスク「StartHotspot」、スタートアップのチャイムのショートカット）はセットアップのときに片付けます。
+      Edge のアプリとして入れたチャイムがあれば、<code>edge://apps</code> でアンインストールしてください（画面が2つ開かないように）。</p>
+
+    <details class="manual">
+    <summary>手作業で入れる場合（以前の方法）</summary>
+    <h3>チャイムの画面を Edge のアプリとしてインストールする</h3>
     <p class="hint">チャイムを Edge の「アプリ」としてインストールすると、クラスロゴのアイコンで、アドレスバーやタブのない専用のウィンドウで開きます。
       タスクバーは残り、タスクバーへのピン留めもできます。<strong>教室のPCで、この画面を Edge で開いて</strong>操作してください。</p>
 
@@ -124,6 +150,7 @@
       Python がインストール済みのPCでは、個別のファイル
       （<a href="{{ url_for('chime.agent_download', name='chime_agent.py') }}">chime_agent.py</a>・
       <a href="{{ url_for('chime.agent_download', name='start_chime_agent.bat') }}">start_chime_agent.bat</a>）を同じフォルダに保存して使うこともできます。</p>
+    </details>
     <p class="hint">常駐プログラムは5分ごとに設定を取りに来て、1週間先までの時刻を手元に控えます（サーバーにつながらない日も、控えの時刻で鳴らします）。
       時刻に少し遅れても3分以内なら鳴らし、訓練のある時間帯は PC がスリープしないようにします。</p>
     <div class="scroll"><table class="mx plan">
